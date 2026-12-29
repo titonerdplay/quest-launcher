@@ -7,7 +7,17 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.content.res.ColorStateList;
+import android.graphics.Outline;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.Settings;
+import android.view.ViewOutlineProvider;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -17,21 +27,33 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int FUNDO = 0xFF101418, CARTAO = 0xFF1C232B, DESTAQUE = 0xFF4FC3F7;
+    private static final int FUNDO = 0xFF0B0E14, LATERAL = 0xFF121722, CARTAO = 0xFF1A2130,
+            DESTAQUE = 0xFF4FC3F7;
+    private static final int ESCOLHER_ICONE = 7;
+    private String iconePara;
+    private ServidorPc servidor;
+    private String pin;
     private static final String[] ORDENS = {"Minha ordem", "A–Z", "Recentes"};
 
     private Armazenamento armazenamento;
-    private Organizacao org;
+    Organizacao org;
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
     private final Map<String, ApplicationInfo> infos = new HashMap<>();
     private final Map<String, Intent> intencoes = new HashMap<>();
-    private final Map<String, String> nomes = new HashMap<>();
-    private final Map<String, Drawable> icones = new HashMap<>();
+    final Map<String, String> nomes = new HashMap<>();
+    final Map<String, Drawable> icones = new HashMap<>();
     private List<String> itens = new ArrayList<>();
 
     private String categoria = null;
@@ -63,35 +85,80 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         fundo.shutdown();
+        if (servidor != null) servidor.desligar();
         super.onDestroy();
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
+    private GradientDrawable forma(int cor, int raio) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(cor);
+        g.setCornerRadius(dp(raio));
+        return g;
+    }
+
     private Button botao(String texto, Runnable acao) {
         Button b = new Button(this);
         b.setText(texto);
         b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTextColor(0xFFE8EEF7);
+        b.setStateListAnimator(null);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), forma(CARTAO, 22), null));
+        b.setPadding(dp(18), 0, dp(18), 0);
         b.setOnClickListener(v -> acao.run());
         return b;
     }
 
-    private void montarTela() {
-        LinearLayout raiz = new LinearLayout(this);
-        raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setBackgroundColor(FUNDO);
-        raiz.setPadding(dp(16), dp(12), dp(16), dp(8));
+    private LinearLayout.LayoutParams margem(int largura, int altura) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(largura, altura);
+        l.setMargins(dp(4), dp(4), dp(4), dp(4));
+        return l;
+    }
 
+    private void montarTela() {
+        final int ENCHE = ViewGroup.LayoutParams.MATCH_PARENT, JUSTO = ViewGroup.LayoutParams.WRAP_CONTENT;
+        LinearLayout raiz = new LinearLayout(this);
+        raiz.setBackgroundColor(FUNDO);
+
+        LinearLayout lateral = new LinearLayout(this);
+        lateral.setOrientation(LinearLayout.VERTICAL);
+        lateral.setBackgroundColor(LATERAL);
+        lateral.setPadding(dp(10), dp(14), dp(10), dp(10));
+        TextView titulo = new TextView(this);
+        titulo.setText("Meu Launcher");
+        titulo.setTextColor(DESTAQUE);
+        titulo.setTextSize(20);
+        titulo.setTypeface(Typeface.DEFAULT_BOLD);
+        titulo.setPadding(dp(8), 0, 0, dp(10));
+        lateral.addView(titulo);
+        ScrollView rolagem = new ScrollView(this);
+        abas = new LinearLayout(this);
+        abas.setOrientation(LinearLayout.VERTICAL);
+        rolagem.addView(abas);
+        lateral.addView(rolagem, new LinearLayout.LayoutParams(ENCHE, 0, 1));
+        lateral.addView(botao("Conectar ao PC", this::telaPc), margem(ENCHE, dp(46)));
+        lateral.addView(botao("Opções", this::opcoes), margem(ENCHE, dp(46)));
+        raiz.addView(lateral, new LinearLayout.LayoutParams(dp(210), ENCHE));
+
+        LinearLayout direita = new LinearLayout(this);
+        direita.setOrientation(LinearLayout.VERTICAL);
+        direita.setPadding(dp(14), dp(10), dp(14), 0);
         LinearLayout topo = new LinearLayout(this);
         EditText campo = new EditText(this);
         campo.setHint("Buscar…");
         campo.setSingleLine();
+        campo.setTextColor(0xFFFFFFFF);
+        campo.setHintTextColor(0xFF8A97AD);
+        campo.setBackground(forma(CARTAO, 22));
+        campo.setPadding(dp(18), 0, dp(18), 0);
         campo.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable s) { busca = s.toString(); atualizar(); }
         });
-        topo.addView(campo, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        topo.addView(campo, new LinearLayout.LayoutParams(0, dp(46), 1));
         botaoOrdem = botao("", () -> {
             org.ordenacao = (org.ordenacao + 1) % ORDENS.length;
             sairDoModoOrganizar();
@@ -105,28 +172,25 @@ public class MainActivity extends Activity {
             }
             salvarEAtualizar();
         });
-        topo.addView(botaoOrdem);
-        topo.addView(botaoOrganizar);
-        topo.addView(botao("Opções", this::opcoes));
-        raiz.addView(topo);
-
-        HorizontalScrollView rolagem = new HorizontalScrollView(this);
-        abas = new LinearLayout(this);
-        rolagem.addView(abas);
-        raiz.addView(rolagem);
+        topo.addView(botaoOrdem, margem(JUSTO, dp(46)));
+        topo.addView(botaoOrganizar, margem(JUSTO, dp(46)));
+        direita.addView(topo);
 
         aviso = new TextView(this);
         aviso.setTextColor(DESTAQUE);
         aviso.setTextSize(16);
-        aviso.setPadding(dp(8), dp(4), dp(8), dp(4));
-        raiz.addView(aviso);
+        aviso.setPadding(dp(8), dp(6), dp(8), dp(4));
+        direita.addView(aviso);
 
         GridView grade = new GridView(this);
         grade.setNumColumns(GridView.AUTO_FIT);
-        grade.setColumnWidth(dp(150));
+        grade.setColumnWidth(dp(140));
         grade.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grade.setHorizontalSpacing(dp(10));
-        grade.setVerticalSpacing(dp(10));
+        grade.setHorizontalSpacing(dp(12));
+        grade.setVerticalSpacing(dp(12));
+        grade.setPadding(0, dp(8), 0, dp(12));
+        grade.setClipToPadding(false);
+        grade.setSelector(new ColorDrawable(0));
         adaptador = new BaseAdapter() {
             public int getCount() { return itens.size(); }
             public Object getItem(int i) { return itens.get(i); }
@@ -138,7 +202,8 @@ public class MainActivity extends Activity {
         grade.setAdapter(adaptador);
         grade.setOnItemClickListener((pai, v, i, id) -> tocar(itens.get(i)));
         grade.setOnItemLongClickListener((pai, v, i, id) -> { menu(itens.get(i)); return true; });
-        raiz.addView(grade, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        direita.addView(grade, new LinearLayout.LayoutParams(ENCHE, 0, 1));
+        raiz.addView(direita, new LinearLayout.LayoutParams(0, ENCHE, 1));
         setContentView(raiz);
     }
 
@@ -158,6 +223,12 @@ public class MainActivity extends Activity {
             coluna.setGravity(Gravity.CENTER_HORIZONTAL);
             coluna.setPadding(dp(8), dp(20), dp(8), dp(10));
             c.icone = new ImageView(this);
+            c.icone.setClipToOutline(true);
+            c.icone.setOutlineProvider(new ViewOutlineProvider() {
+                public void getOutline(View v, Outline o) {
+                    o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(18));
+                }
+            });
             coluna.addView(c.icone, new LinearLayout.LayoutParams(dp(88), dp(88)));
             c.nome = new TextView(this);
             c.nome.setTextColor(0xFFFFFFFF);
@@ -181,11 +252,12 @@ public class MainActivity extends Activity {
             velho = quadro;
         } else c = (Cartao) velho.getTag();
 
-        GradientDrawable forma = new GradientDrawable();
-        forma.setColor(CARTAO);
-        forma.setCornerRadius(dp(14));
-        if (pacote.equals(movendo)) forma.setStroke(dp(3), DESTAQUE);
-        velho.setBackground(forma);
+        GradientDrawable fundoCartao = forma(CARTAO, 18);
+        if (pacote.equals(movendo)) fundoCartao.setStroke(dp(3), DESTAQUE);
+        StateListDrawable estados = new StateListDrawable();
+        estados.addState(new int[]{android.R.attr.state_hovered}, forma(0xFF2A3650, 18));
+        estados.addState(new int[]{}, fundoCartao);
+        velho.setBackground(estados);
         velho.setAlpha(org.escondidos.contains(pacote) ? 0.45f : 1f);
         c.icone.setImageDrawable(icones.get(pacote));
         c.nome.setText(nomes.get(pacote));
@@ -197,21 +269,24 @@ public class MainActivity extends Activity {
     }
 
     /** Le os apps instalados em segundo plano. */
-    private void carregarApps() {
+    void carregarApps() {
         fundo.execute(() -> {
             PackageManager pm = getPackageManager();
             Map<String, ApplicationInfo> ai = new HashMap<>();
             Map<String, Intent> ii = new HashMap<>();
             Map<String, String> nn = new HashMap<>();
             Map<String, Drawable> ic = new HashMap<>();
+            Set<String> vr = new HashSet<>();
             for (ApplicationInfo a : pm.getInstalledApplications(0)) {
                 if (a.packageName.equals(getPackageName())) continue;
                 Intent i = intencaoDe(pm, a.packageName);
                 if (i == null) continue;
                 ai.put(a.packageName, a);
                 ii.put(a.packageName, i);
-                nn.put(a.packageName, a.loadLabel(pm).toString());
-                ic.put(a.packageName, a.loadIcon(pm));
+                String nome = a.loadLabel(pm).toString();
+                nn.put(a.packageName, nome);
+                ic.put(a.packageName, Icones.carregar(this, pm, a, nome));
+                if (ehVr(pm, a.packageName)) vr.add(a.packageName);
             }
             List<String> alfabetica = new ArrayList<>(ai.keySet());
             alfabetica.sort(Comparator.comparing(p -> Organizacao.normalizar(nn.get(p))));
@@ -222,10 +297,37 @@ public class MainActivity extends Activity {
                 nomes.putAll(org.nomes);
                 nomes.keySet().retainAll(ai.keySet());
                 icones.clear(); icones.putAll(ic);
-                if (org.incorporar(alfabetica)) armazenamento.salvar(org);
+                boolean mudou = org.incorporar(alfabetica);
+                for (String p : alfabetica) {
+                    if (org.avaliados.contains(p)) continue;
+                    org.sugerir(p, sugestao(ai.get(p), vr.contains(p)));
+                    mudou = true;
+                }
+                vrs.clear(); vrs.addAll(vr);
+                if (mudou) armazenamento.salvar(org);
                 atualizar();
             });
         });
+    }
+
+    private final Set<String> vrs = new HashSet<>();
+
+    private boolean ehVr(PackageManager pm, String p) {
+        return pm.resolveActivity(new Intent(Intent.ACTION_MAIN)
+                .addCategory("com.oculus.intent.category.VR").setPackage(p), 0) != null;
+    }
+
+    @SuppressWarnings("deprecation")
+    private String sugestao(ApplicationInfo a, boolean vr) {
+        boolean jogo = a.category == ApplicationInfo.CATEGORY_GAME
+                || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+        boolean midia = a.category == ApplicationInfo.CATEGORY_AUDIO
+                || a.category == ApplicationInfo.CATEGORY_VIDEO
+                || a.category == ApplicationInfo.CATEGORY_SOCIAL
+                || a.category == ApplicationInfo.CATEGORY_IMAGE;
+        // apps de sistema nao sao adivinhados pelo sinal de VR
+        return Classificador.sugerir(a.packageName, jogo, midia,
+                vr && (a.flags & ApplicationInfo.FLAG_SYSTEM) == 0);
     }
 
     /** Apps de VR antigos nao declaram a categoria LAUNCHER, por isso as alternativas. */
@@ -245,11 +347,16 @@ public class MainActivity extends Activity {
         return a == null || (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
     }
 
-    private void atualizar() {
-        Map<String, String> visiveis = new HashMap<>(nomes);
-        if (!org.mostrarSistema) visiveis.keySet().removeIf(p -> sistema(p)
+    Map<String, String> visiveis() {
+        Map<String, String> v = new HashMap<>(nomes);
+        if (!org.mostrarSistema) v.keySet().removeIf(p -> sistema(p)
                 && !Protegidos.SISTEMA_UTIL.contains(p)
                 && !org.favoritos.contains(p) && !org.categoriaDe.containsKey(p));
+        return v;
+    }
+
+    private void atualizar() {
+        Map<String, String> visiveis = visiveis();
         itens = org.listar(visiveis, categoria, busca, comEscondidos);
         botaoOrdem.setText("Ordem: " + ORDENS[org.ordenacao]);
         botaoOrganizar.setText(organizando ? "Concluir" : "Organizar");
@@ -266,18 +373,25 @@ public class MainActivity extends Activity {
 
     private void montarAbas() {
         abas.removeAllViews();
-        abas.addView(aba("Todos", null));
-        for (String c : org.categorias) abas.addView(aba(c, c));
+        Map<String, String> v = visiveis();
+        abas.addView(aba("Todos", null, org.listar(v, null, "", comEscondidos).size()), margem(-1, dp(48)));
+        for (String c : org.categorias)
+            abas.addView(aba(c, c, org.listar(v, c, "", comEscondidos).size()), margem(-1, dp(48)));
         abas.addView(botao("+ Categoria", () -> pedirTexto("Nova categoria", "", nome -> {
             org.criarCategoria(nome);
             salvarEAtualizar();
-        })));
-        if (categoria != null) abas.addView(botao("✎ Editar categoria", this::editarCategoria));
+        })), margem(-1, dp(44)));
+        if (categoria != null)
+            abas.addView(botao("✎ Editar categoria", this::editarCategoria), margem(-1, dp(44)));
     }
 
-    private Button aba(String texto, String valor) {
-        Button b = botao(texto, () -> { categoria = valor; movendo = null; atualizar(); });
-        if (Objects.equals(valor, categoria)) b.setTextColor(DESTAQUE);
+    private Button aba(String texto, String valor, int quantos) {
+        Button b = botao(texto + "  ·  " + quantos, () -> { categoria = valor; movendo = null; atualizar(); });
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        if (Objects.equals(valor, categoria)) {
+            b.setBackground(forma(DESTAQUE, 22));
+            b.setTextColor(FUNDO);
+        }
         return b;
     }
 
@@ -336,7 +450,8 @@ public class MainActivity extends Activity {
     private void menu(String p) {
         boolean fav = org.favoritos.contains(p), esc = org.escondidos.contains(p);
         String[] op = {"Abrir", "Fechar aplicativo", fav ? "Tirar dos favoritos" : "Favoritar",
-                "Categoria…", "Renomear", esc ? "Mostrar de novo" : "Esconder"};
+                "Categoria…", "Renomear", esc ? "Mostrar de novo" : "Esconder",
+                "Trocar ícone", "Voltar ícone original"};
         new AlertDialog.Builder(this).setTitle(nomes.get(p)).setItems(op, (d, i) -> {
             switch (i) {
                 case 0: abrir(p); break;
@@ -353,11 +468,161 @@ public class MainActivity extends Activity {
                         carregarApps();
                     });
                     break;
+                case 6: escolherIcone(p); break;
+                case 7:
+                    Icones.arquivo(this, p).delete();
+                    carregarApps();
+                    break;
                 default:
                     if (esc) org.escondidos.remove(p); else org.escondidos.add(p);
                     salvarEAtualizar();
             }
         }).show();
+    }
+
+    private void escolherIcone(String p) {
+        iconePara = p;
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), ESCOLHER_ICONE);
+        } catch (Exception e) {
+            alerta("O Quest não abriu o seletor", "Troque o ícone pelo computador, em Conectar ao PC.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent dados) {
+        String p = iconePara;
+        if (pedido != ESCOLHER_ICONE || resultado != RESULT_OK || dados == null
+                || dados.getData() == null || p == null) return;
+        fundo.execute(() -> {
+            try (InputStream in = getContentResolver().openInputStream(dados.getData())) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] pedaco = new byte[65536];
+                int n;
+                while ((n = in.read(pedaco)) != -1) {
+                    b.write(pedaco, 0, n);
+                    if (b.size() > 8 * 1024 * 1024) throw new IOException("Imagem grande demais.");
+                }
+                Icones.salvar(this, p, b.toByteArray());
+                runOnUiThread(this::carregarApps);
+            } catch (Exception e) {
+                runOnUiThread(() -> alerta("Não troquei o ícone", String.valueOf(e.getMessage())));
+            }
+        });
+    }
+
+    // Alteracoes pedidas pelo computador (chamadas na thread de interface).
+    void alterarApp(String p, Map<String, String> q) {
+        if (p == null || !nomes.containsKey(p)) throw new IllegalArgumentException("App não encontrado.");
+        String nome = q.get("nome"), cat = q.get("categoria");
+        if (nome != null) {
+            if (nome.trim().isEmpty()) org.nomes.remove(p);
+            else {
+                org.nomes.put(p, nome.trim());
+                nomes.put(p, nome.trim());
+            }
+        }
+        if (cat != null) {
+            if (cat.isEmpty()) org.categoriaDe.remove(p);
+            else if (org.categorias.contains(cat)) org.categoriaDe.put(p, cat);
+        }
+        if (q.containsKey("favorito")) marcar(org.favoritos, p, "1".equals(q.get("favorito")));
+        if (q.containsKey("escondido")) marcar(org.escondidos, p, "1".equals(q.get("escondido")));
+        salvarEAtualizar();
+        if (nome != null) carregarApps();
+    }
+
+    private static void marcar(Set<String> s, String p, boolean sim) {
+        if (sim) s.add(p); else s.remove(p);
+    }
+
+    void moverPeloPc(String p, String destino) {
+        org.mover(p, destino);
+        org.ordenacao = Organizacao.MANUAL;
+        salvarEAtualizar();
+    }
+
+    void criarCategoriaPeloPc(String nome) {
+        org.criarCategoria(nome);
+        salvarEAtualizar();
+    }
+
+    private static List<String> enderecos() {
+        List<String> r = new ArrayList<>();
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
+                for (InetAddress a : Collections.list(n.getInetAddresses()))
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress())
+                        r.add("http://" + a.getHostAddress() + ":8080");
+        } catch (Exception e) {
+            android.util.Log.w("Launcher", "rede", e);
+        }
+        return r;
+    }
+
+    private void telaPc() {
+        try {
+            if (servidor == null) {
+                pin = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
+                ByteArrayOutputStream pagina = new ByteArrayOutputStream();
+                try (InputStream in = getAssets().open("pc.html")) {
+                    byte[] b = new byte[8192];
+                    int n;
+                    while ((n = in.read(b)) != -1) pagina.write(b, 0, n);
+                }
+                ServidorPc novo = new ServidorPc(pin, pagina.toByteArray(), new PainelPc(this));
+                novo.ligar(8080);
+                servidor = novo;
+            }
+        } catch (IOException e) {
+            alerta("Não consegui ligar", String.valueOf(e.getMessage()));
+            return;
+        }
+        List<String> ip = enderecos();
+        String texto = ip.isEmpty() ? "O Quest não está em nenhuma rede Wi-Fi."
+                : "No navegador do PC (mesma rede) abra:\n\n" + TextUtils.join("\n", ip)
+                + "\n\nPIN: " + pin
+                + "\n\nDeixe o launcher aberto. Use só em uma rede sua: a conexão não é criptografada."
+                + (Environment.isExternalStorageManager() ? ""
+                : "\n\nPara passar arquivos, toque em Permitir arquivos (uma vez).");
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Conectar ao PC").setMessage(texto)
+                .setPositiveButton("Continuar ligado", null)
+                .setNegativeButton("Desligar", (x, i) -> {
+                    servidor.desligar();
+                    servidor = null;
+                });
+        if (!Environment.isExternalStorageManager())
+            d.setNeutralButton("Permitir arquivos", (x, i) -> permitirArquivos());
+        d.show();
+    }
+
+    /** Primeiro pela tela do sistema; se ela nao existir no Quest, pelo ADB. */
+    private void permitirArquivos() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        } catch (Exception semTela) {
+            android.util.Log.w("Launcher", "sem tela de permissao", semTela);
+        }
+        fundo.execute(() -> {
+            boolean ok = false;
+            try {
+                Adb adb = Adb.get(this);
+                if (adb.garantirConexao()) {
+                    adb.shell("appops set " + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
+                    ok = true;
+                }
+            } catch (Throwable e) {
+                android.util.Log.w("Launcher", "appops", e);
+            }
+            boolean deu = ok;
+            runOnUiThread(() -> {
+                if (deu) alerta("Pronto", "Acesso aos arquivos liberado.");
+                else avisoSemConexao();
+            });
+        });
     }
 
     private void escolherCategoria(String p) {
@@ -409,7 +674,7 @@ public class MainActivity extends Activity {
 
     private void avisoSemConexao() {
         new AlertDialog.Builder(this).setTitle("Conexão não está ativa")
-                .setMessage("Para fechar apps, ligue a Depuração sem fio do Quest. "
+                .setMessage("Para isso, ligue a Depuração sem fio do Quest. "
                         + "Depois de reiniciar o aparelho ela desliga.")
                 .setPositiveButton("Configurar", (d, i) -> telaConexao())
                 .setNegativeButton("Agora não", null).show();

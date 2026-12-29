@@ -37,6 +37,7 @@ final class Armazenamento {
             lista(j.optJSONArray("escondidos"), o.escondidos);
             lista(j.optJSONArray("novos"), o.novos);
             lista(j.optJSONArray("categorias"), o.categorias);
+            lista(j.optJSONArray("avaliados"), o.avaliados);
             textos(j.optJSONObject("nomes"), o.nomes);
             textos(j.optJSONObject("categoriaDe"), o.categoriaDe);
             JSONObject r = j.optJSONObject("recentes");
@@ -66,6 +67,7 @@ final class Armazenamento {
             j.put("nomes", new JSONObject(o.nomes));
             j.put("categoriaDe", new JSONObject(o.categoriaDe));
             j.put("recentes", new JSONObject(o.recentes));
+            j.put("avaliados", new JSONArray(o.avaliados));
             j.put("ordenacao", o.ordenacao);
             j.put("mostrarSistema", o.mostrarSistema);
             saida = arquivo.startWrite();

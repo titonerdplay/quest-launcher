@@ -8,7 +8,18 @@ public class Teste {
         System.out.println("ok " + nome);
     }
 
-    public static void main(String[] args) {
+    static String pedir(String metodo, String caminho, String pin, String corpo) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                "http://127.0.0.1:18099" + caminho).openConnection(java.net.Proxy.NO_PROXY);
+        c.setRequestMethod(metodo);
+        if (pin != null) c.setRequestProperty("X-Pin", pin);
+        if (corpo != null) { c.setDoOutput(true); c.getOutputStream().write(corpo.getBytes()); }
+        int cod = c.getResponseCode();
+        java.io.InputStream in = cod < 400 ? c.getInputStream() : c.getErrorStream();
+        return cod + " " + new String(in.readAllBytes());
+    }
+
+    public static void main(String[] args) throws Exception {
         Organizacao o = new Organizacao();
         Map<String, String> v = new LinkedHashMap<>();
         v.put("a.a", "Zelda"); v.put("b.b", "Árvore"); v.put("c.c", "Beat");
@@ -39,6 +50,37 @@ public class Teste {
         igual(Map.of(), o.categoriaDe, "apagar categoria");
         o.escondidos.add("c.c");
         igual(List.of("b.b", "a.a", "d.d"), o.listar(v, null, "", false), "escondido");
+
+        Organizacao s = new Organizacao();
+        s.criarCategoria("Jogos");
+        s.sugerir("x.y", "Jogos");
+        igual("Jogos", s.categoriaDe.get("x.y"), "sugestao aplicada");
+        s.categoriaDe.remove("x.y");
+        s.sugerir("x.y", "Jogos");
+        igual(false, s.categoriaDe.containsKey("x.y"), "escolha do usuario respeitada");
+        igual("Entretenimento", Classificador.sugerir("com.whatsapp", false, false, false), "whatsapp");
+        igual("Jogos", Classificador.sugerir("com.beatgames.beatsaber", false, false, true), "jogo vr");
+
+        java.io.File raiz = java.nio.file.Files.createTempDirectory("r").toFile();
+        for (String ruim : new String[]{"..", "a/../../x", "../" + raiz.getName() + "x"}) {
+            try { Arquivos.dentro(raiz, ruim); throw new AssertionError("saiu da raiz: " + ruim); }
+            catch (java.io.IOException ok) { System.out.println("ok bloqueia " + ruim); }
+        }
+        byte[] d = {1, 2, 3};
+        Arquivos.receber(raiz, "../../a.txt", new java.io.ByteArrayInputStream(d), 3);
+        igual("a (1).txt", Arquivos.receber(raiz, "a.txt", new java.io.ByteArrayInputStream(d), 3).getName(), "nao sobrescreve");
+        try { Arquivos.receber(raiz, "b.txt", new java.io.ByteArrayInputStream(d), 9); throw new AssertionError("parcial"); }
+        catch (java.io.IOException ok) { igual(2, raiz.list().length, "envio incompleto nao fica"); }
+
+        ServidorPc srv = new ServidorPc("123456", "<h1>oi</h1>".getBytes(), (m, c, q, in, n) ->
+                ServidorPc.Resposta.texto(200, m + " " + c + " " + q.get("p") + " " + in.readAllBytes().length));
+        srv.ligar(18099);
+        igual("200 <h1>oi</h1>", pedir("GET", "/", null, null), "pagina");
+        igual("403 PIN errado.", pedir("GET", "/api/x", "000000", null), "pin errado");
+        igual("200 POST /api/x a b 5", pedir("POST", "/api/x?p=a%20b", "123456", "12345"), "pin certo com corpo");
+        for (int i = 0; i < 10; i++) pedir("GET", "/api/x", "1", null);
+        igual(true, pedir("GET", "/api/x", "123456", null).startsWith("429"), "bloqueia forca bruta");
+        srv.desligar();
 
         String eu = "com.titoproductions.launcher";
         igual(false, Protegidos.podeFechar(eu, false, eu), "nao fecha a si mesmo");

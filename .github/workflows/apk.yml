@@ -20,7 +20,7 @@ jobs:
           {
             mkdir -p /tmp/t
             P=app/src/main/java/com/titoproductions/launcher
-            javac -d /tmp/t $P/Organizacao.java $P/Protegidos.java test/Teste.java
+            javac -d /tmp/t $P/Organizacao.java $P/Protegidos.java $P/Classificador.java $P/Arquivos.java $P/ServidorPc.java test/Teste.java
             java -cp /tmp/t com.titoproductions.launcher.Teste
             gradle --no-daemon :app:assembleRelease
           } 2>&1 | tee /tmp/build.log

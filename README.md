@@ -17,6 +17,15 @@ Para atualizar, instale por cima. **Não desinstale**, ou a organização se per
 - Ordem: Minha ordem, A–Z ou Recentes. App novo entra no fim, marcado como NOVO.
 - **⋮** (ou segurar) abre o menu do app.
 
+## Jogos, ícones e PC
+- Jogos e entretenimento são separados por palpite (o que o app declara, se é de VR e uma
+  lista de nomes conhecidos). Só acontece uma vez por app; a sua escolha vale depois.
+- App sem ícone ganha uma letra colorida. **⋮ > Trocar ícone** ou pelo PC.
+- **Conectar ao PC:** abra no navegador do PC o endereço mostrado e digite o PIN. Mesma rede,
+  não precisa de internet. Configura o launcher e passa arquivos (é preciso permitir o acesso
+  aos arquivos uma vez). Conexão sem criptografia: use só na sua rede. Deixe o launcher aberto.
+  A pasta Android/data não aparece.
+
 ## Fechar apps (precisa da Depuração sem fio)
 Tudo no próprio Quest, em **Opções > Conexão para fechar apps**. Depois de reiniciar o
 Quest é preciso ligar a Depuração sem fio de novo.
@@ -26,7 +35,8 @@ Plano B, se os menus não aparecerem: no PC, `adb tcpip 5555` (também se perde 
 Apps de sistema não são fechados (menos o navegador e o TV).
 
 ## Ainda não testado em um Quest
-Abrir apps de VR, os menus de Depuração sem fio, o pareamento e o fechar.
+Já confirmado: o app abre e abre jogos. Falta testar: pareamento, fechar apps, seletor de ícone
+no headset, permissão de arquivos e a conexão com o PC.
 
 ## Ainda não existe
 Otimizador (Etapa 2) e acesso rápido pela dock (Etapa 3).

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meu Launcher - PC</title>
+<style>
+body{margin:0;font:15px system-ui,sans-serif;background:#0b0e14;color:#e8eef7}
+header{display:flex;gap:8px;align-items:center;padding:14px 24px;background:#121722;flex-wrap:wrap}
+h1{font-size:19px;color:#4fc3f7;margin:0 auto 0 0}
+main{padding:20px 24px;max-width:1100px;margin:auto}
+button,input,select,a.b{font:inherit;color:inherit;background:#1a2130;border:1px solid #2c3750;border-radius:8px;padding:7px 12px}
+button,a.b{cursor:pointer;text-decoration:none}
+button.on{background:#4fc3f7;color:#0b0e14}
+.app{display:flex;gap:10px;align-items:center;background:#1a2130;border-radius:12px;padding:8px 12px;margin-bottom:8px;flex-wrap:wrap}
+.app img{width:52px;height:52px;border-radius:12px;cursor:pointer}
+.app input.n{flex:1;min-width:160px}
+.arq{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid #222b3d}
+.arq span.p{cursor:pointer;color:#4fc3f7}
+#solta{border:2px dashed #2c3750;border-radius:12px;padding:26px;text-align:center;margin:12px 0}
+#msg{color:#ffca28;min-height:20px;padding:0 24px}
+small{color:#8a97ad}
+[hidden]{display:none!important}
+</style>
+<header><h1>Meu Launcher</h1>
+<span id="entrar"><input id="pin" placeholder="PIN de 6 números" maxlength="6"> <button id="ok">Entrar</button></span>
+<span id="abas" hidden><button id="bApps" class="on">Apps</button> <button id="bArq">Arquivos</button></span></header>
+<p id="msg"></p>
+<main>
+<section id="apps" hidden>
+  <p><small>Arraste para mudar a ordem. Clique no ícone para trocar a imagem. ★ fixa no topo.</small></p>
+  <p><input id="filtro" placeholder="Buscar"> <button id="nova">+ Categoria</button></p>
+  <div id="lista"></div>
+</section>
+<section id="arq" hidden>
+  <p><button id="sobe">⬆ Voltar</button> <b id="caminho"></b></p>
+  <div id="solta">Arraste arquivos aqui ou <input type="file" id="envio" multiple><br><small>Vão para a pasta aberta.</small></div>
+  <div id="arquivos"></div>
+</section>
+<input type="file" id="imagem" accept="image/*" hidden>
+</main>
+<script>
+let pin='', dados, dir='Download', alvo, arrastado;
+const $=id=>document.getElementById(id);
+const msg=t=>$('msg').textContent=t||'';
+const url=(c,q={})=>c+'?'+new URLSearchParams(q);
+async function api(c,q,op={}){
+  let r;
+  try{r=await fetch(url(c,q),{...op,headers:{'X-Pin':pin}})}catch(e){msg('Sem resposta do Quest. O launcher está aberto?');throw e}
+  if(!r.ok){const t=await r.text();msg(t);throw new Error(t)}
+  return r;
+}
+function el(tipo,props={},...filhos){const e=Object.assign(document.createElement(tipo),props);e.append(...filhos);return e}
+async function carregar(){dados=await(await api('/api/estado')).json();desenhar()}
+async function mudar(p,campo,valor){await api('/api/app',{p,[campo]:valor},{method:'POST'});await carregar()}
+let versao=0;
+function desenhar(){
+  const f=$('filtro').value.toLowerCase();
+  $('lista').replaceChildren(...dados.apps.filter(a=>a.nome.toLowerCase().includes(f)).map(a=>{
+    const img=el('img',{src:url('/api/icone',{p:a.p,pin,v:versao}),title:'Trocar ícone',onclick:()=>{alvo=a.p;$('imagem').click()}});
+    const nome=el('input',{className:'n',value:a.nome,title:a.p,onchange:()=>mudar(a.p,'nome',nome.value)});
+    const cat=el('select',{onchange:()=>mudar(a.p,'categoria',cat.value)},el('option',{value:'',textContent:'Sem categoria'}),
+      ...dados.categorias.map(c=>el('option',{value:c,textContent:c})));
+    cat.value=a.categoria;
+    const fav=el('button',{textContent:'★',className:a.favorito?'on':'',onclick:()=>mudar(a.p,'favorito',a.favorito?0:1)});
+    const esc=el('button',{textContent:a.escondido?'Mostrar':'Esconder',onclick:()=>mudar(a.p,'escondido',a.escondido?0:1)});
+    const orig=el('button',{textContent:'↺ ícone',title:'Voltar ao ícone original',onclick:async()=>{await api('/api/icone/remover',{p:a.p},{method:'POST'});recarregarIcones()}});
+    const linha=el('div',{className:'app',draggable:true},img,nome,cat,fav,esc,orig);
+    linha.ondragstart=()=>arrastado=a.p;
+    linha.ondragover=e=>e.preventDefault();
+    linha.ondrop=async e=>{e.preventDefault();if(arrastado&&arrastado!==a.p){await api('/api/mover',{p:arrastado,destino:a.p},{method:'POST'});carregar()}arrastado=null};
+    return linha;
+  }));
+}
+function recarregarIcones(){setTimeout(()=>{versao++;carregar()},1500)}
+$('imagem').onchange=async e=>{const f=e.target.files[0];if(!f)return;await api('/api/icone',{p:alvo},{method:'POST',body:f});e.target.value='';msg('Ícone aplicado.');recarregarIcones()};
+async function listar(){
+  $('caminho').textContent='/'+dir;
+  const l=await(await api('/api/arquivo/listar',{c:dir})).json();msg();
+  $('arquivos').replaceChildren(...l.map(x=>{
+    const c=dir?dir+'/'+x.nome:x.nome;
+    if(x.pasta)return el('div',{className:'arq'},el('span',{className:'p',textContent:'📁 '+x.nome,onclick:()=>{dir=c;listar()}}));
+    return el('div',{className:'arq'},el('span',{textContent:x.nome+' ('+(x.tamanho/1048576).toFixed(1)+' MB)'}),
+      el('a',{className:'b',textContent:'Baixar',href:url('/api/arquivo/baixar',{c,pin})}));
+  }));
+}
+async function enviar(files){
+  for(const f of files){msg('Enviando '+f.name+'…');await api('/api/arquivo/enviar',{dir,nome:f.name},{method:'POST',body:f})}
+  await listar();msg('Envio concluído.');
+}
+$('envio').onchange=e=>enviar([...e.target.files]).then(()=>e.target.value='');
+$('solta').ondragover=e=>e.preventDefault();
+$('solta').ondrop=e=>{e.preventDefault();enviar([...e.dataTransfer.files])};
+$('sobe').onclick=()=>{dir=dir.split('/').slice(0,-1).join('/');listar()};
+function aba(a){$('apps').hidden=a!=='apps';$('arq').hidden=a!=='arq';$('bApps').className=a==='apps'?'on':'';$('bArq').className=a==='arq'?'on':'';msg();a==='apps'?carregar():listar()}
+$('bApps').onclick=()=>aba('apps');$('bArq').onclick=()=>aba('arq');
+$('filtro').oninput=desenhar;
+$('nova').onclick=async()=>{const n=prompt('Nome da categoria');if(n){await api('/api/categoria',{nome:n},{method:'POST'});carregar()}};
+async function entrar(){pin=$('pin').value.trim();await carregar();msg();$('entrar').hidden=true;$('abas').hidden=false;$('apps').hidden=false}
+$('ok').onclick=entrar;$('pin').onkeydown=e=>{if(e.key==='Enter')entrar()};
+</script>
+</html>

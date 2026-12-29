@@ -14,6 +14,8 @@ final class Organizacao {
     final List<String> categorias = new ArrayList<>();
     final Map<String, String> categoriaDe = new HashMap<>();
     final Map<String, Long> recentes = new HashMap<>();
+    /** Apps que ja passaram pela classificacao automatica: o usuario manda depois disso. */
+    final Set<String> avaliados = new HashSet<>();
     int ordenacao = MANUAL;
     boolean mostrarSistema = false;
 
@@ -45,6 +47,12 @@ final class Organizacao {
 
     void criarCategoria(String nome) {
         if (!nome.isEmpty() && !categorias.contains(nome)) categorias.add(nome);
+    }
+
+    /** Aplica a sugestao uma unica vez, sem mexer no que o usuario ja escolheu. */
+    void sugerir(String app, String categoria) {
+        if (avaliados.add(app) && categoria != null && categorias.contains(categoria))
+            categoriaDe.putIfAbsent(app, categoria);
     }
 
     boolean renomearCategoria(String antiga, String nova) {
