@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.titoproductions.launcher'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.titoproductions.launcher'
+        minSdk 29
+        targetSdk 32
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer)
+        versionName "0.1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    // Chave fixa: sem ela uma atualizacao exigiria desinstalar e apagaria a organizacao.
+    signingConfigs {
+        fixa {
+            storeFile rootProject.file('signing/quest.p12')
+            storeType 'PKCS12'
+            storePassword 'questlauncher'
+            keyAlias 'quest'
+            keyPassword 'questlauncher'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.fixa }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+    packaging { resources { excludes += ['META-INF/versions/**', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.SF', 'META-INF/*.RSA'] } }
+}
+
+dependencies {
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'com.github.MuntashirAkon:sun-security-android:1.1'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+}
