@@ -20,14 +20,16 @@ jobs:
           {
             mkdir -p /tmp/t
             P=app/src/main/java/com/titoproductions/launcher
-            javac -d /tmp/t $P/Organizacao.java $P/Protegidos.java $P/Classificador.java $P/Arquivos.java $P/ServidorPc.java test/Teste.java
+            javac -d /tmp/t $P/Organizacao.java $P/Protegidos.java $P/Classificador.java $P/Arquivos.java $P/ServidorPc.java $P/Aparelhos.java test/Teste.java
             java -cp /tmp/t com.titoproductions.launcher.Teste
             gradle --no-daemon :app:assembleRelease
           } 2>&1 | tee /tmp/build.log
       - name: Publicar APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk QuestLauncher.apk
-          gh release create "v0.1.${GITHUB_RUN_NUMBER}" QuestLauncher.apk --target "$GITHUB_SHA" \
+          cp "pc/Abrir Quest (Wi-Fi).bat" Abrir.Quest.Wi-Fi.bat
+          cp "pc/Abrir Quest (cabo USB).bat" Abrir.Quest.cabo.USB.bat
+          gh release create "v0.1.${GITHUB_RUN_NUMBER}" QuestLauncher.apk Abrir.Quest.Wi-Fi.bat Abrir.Quest.cabo.USB.bat --target "$GITHUB_SHA" \
             --title "Meu Launcher 0.1.${GITHUB_RUN_NUMBER}" --notes "Baixe o QuestLauncher.apk no navegador do Quest."
         env: { GH_TOKEN: '${{ github.token }}' }
       - name: Guardar o log da compilacao

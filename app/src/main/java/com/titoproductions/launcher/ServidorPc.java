@@ -3,7 +3,6 @@ package com.titoproductions.launcher;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -35,16 +34,44 @@ final class ServidorPc {
                         InputStream corpo, long tamanho) throws Exception;
     }
 
-    private static final int MAX_ERROS = 10;
-    private final String pin;
+    interface Aviso { void novoPedido(Aparelhos.Pedido p); }
+
+    private final Aparelhos aparelhos;
     private final byte[] pagina;
     private final Tratador tratador;
+    private final Aviso aviso;
     private ServerSocket servidor;
+    private DatagramSocket anuncio;
     private ExecutorService fios;
-    private int erros = 0;
 
-    ServidorPc(String pin, byte[] pagina, Tratador tratador) {
-        this.pin = pin; this.pagina = pagina; this.tratador = tratador;
+    ServidorPc(Aparelhos aparelhos, byte[] pagina, Tratador tratador, Aviso aviso) {
+        this.aparelhos = aparelhos; this.pagina = pagina; this.tratador = tratador; this.aviso = aviso;
+    }
+
+    /** Responde ao programa do PC que procura o Quest na rede. */
+    void anunciar(int porta) {
+        try {
+            DatagramSocket d = new DatagramSocket(porta);
+            anuncio = d;
+            new Thread(() -> {
+                byte[] b = new byte[64];
+                while (!d.isClosed()) {
+                    try {
+                        DatagramPacket p = new DatagramPacket(b, b.length);
+                        d.receive(p);
+                        if (new String(p.getData(), 0, p.getLength(), StandardCharsets.US_ASCII)
+                                .equals("MEULAUNCHER?")) {
+                            byte[] r = "MEULAUNCHER!".getBytes(StandardCharsets.US_ASCII);
+                            d.send(new DatagramPacket(r, r.length, p.getSocketAddress()));
+                        }
+                    } catch (IOException e) {
+                        break;
+                    }
+                }
+            }).start();
+        } catch (SocketException semAnuncio) {
+            // a busca automatica fica indisponivel; o endereco digitado continua funcionando
+        }
     }
 
     void ligar(int porta) throws IOException {
@@ -69,14 +96,12 @@ final class ServidorPc {
     void desligar() {
         try { if (servidor != null) servidor.close(); } catch (IOException ignorado) {}
         if (fios != null) fios.shutdownNow();
+        if (anuncio != null) anuncio.close();
     }
 
-    private synchronized int conferir(String tentativa) {
-        if (erros >= MAX_ERROS) return 429;
-        if (tentativa != null && MessageDigest.isEqual(
-                tentativa.getBytes(StandardCharsets.UTF_8), pin.getBytes(StandardCharsets.UTF_8))) return 200;
-        erros++;
-        return 403;
+    /** So aceita ser chamado por numero de IP ou localhost (barra o "DNS rebinding"). */
+    static boolean hostAceito(String host) {
+        return host != null && host.matches("(localhost|\\d{1,3}(\\.\\d{1,3}){3})(:\\d{1,5})?");
     }
 
     private void atender(Socket c) {
@@ -88,7 +113,7 @@ final class ServidorPc {
             String[] partes = primeira.split(" ");
             if (partes.length < 2) return;
             long tamanho = 0;
-            String cabPin = null, h;
+            String chave = null, host = null, h;
             int n = 0;
             while ((h = linha(in)) != null && !h.isEmpty()) {
                 if (++n > 100) return;
@@ -96,7 +121,8 @@ final class ServidorPc {
                 if (i < 0) continue;
                 String k = h.substring(0, i).trim().toLowerCase(Locale.ROOT), v = h.substring(i + 1).trim();
                 if (k.equals("content-length")) tamanho = Math.max(0, Long.parseLong(v));
-                if (k.equals("x-pin")) cabPin = v;
+                if (k.equals("x-chave")) chave = v;
+                if (k.equals("host")) host = v;
             }
             String alvo = partes[1];
             int i = alvo.indexOf('?');
@@ -107,19 +133,29 @@ final class ServidorPc {
                 if (e > 0) q.put(URLDecoder.decode(par.substring(0, e), "UTF-8"),
                         URLDecoder.decode(par.substring(e + 1), "UTF-8"));
             }
+            if (chave == null) chave = q.get("chave");
             Resposta r;
-            if (caminho.equals("/")) {
+            if (!hostAceito(host)) {
+                r = Resposta.texto(403, "Endereço não aceito.");
+            } else if (caminho.equals("/")) {
                 r = Resposta.bytes(200, "text/html; charset=utf-8", pagina);
+            } else if (caminho.equals("/api/pedir") && partes[0].equals("POST")) {
+                Aparelhos.Pedido p = aparelhos.pedir(q.get("nome"), s.getInetAddress().getHostAddress());
+                if (p == null) r = Resposta.texto(429, "O Quest não está aceitando um novo pedido agora.");
+                else {
+                    aviso.novoPedido(p);
+                    r = Resposta.texto(200, p.codigo + " " + p.chave);
+                }
+            } else if (caminho.equals("/api/situacao")) {
+                r = Resposta.texto(200, aparelhos.situacao(chave));
+            } else if (!aparelhos.autorizado(chave)) {
+                r = Resposta.texto(403, "Este computador não está autorizado.");
             } else {
-                int ok = conferir(cabPin != null ? cabPin : q.get("pin"));
-                if (ok == 200) {
-                    try {
-                        r = tratador.tratar(partes[0], caminho, q, new Limitado(in, tamanho), tamanho);
-                    } catch (Exception e) {
-                        r = Resposta.texto(500, "Erro: " + e.getMessage());
-                    }
-                } else r = Resposta.texto(ok, ok == 429
-                        ? "Muitas tentativas. Desligue e ligue de novo no Quest." : "PIN errado.");
+                try {
+                    r = tratador.tratar(partes[0], caminho, q, new Limitado(in, tamanho), tamanho);
+                } catch (Exception e) {
+                    r = Resposta.texto(500, "Erro: " + e.getMessage());
+                }
             }
             responder(s.getOutputStream(), r);
         } catch (Exception ignorado) {

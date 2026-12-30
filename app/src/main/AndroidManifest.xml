@@ -8,6 +8,8 @@
 
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:label="@string/app_name"
         android:icon="@drawable/ic_launcher"
@@ -27,5 +29,16 @@
                 <category android:name="com.oculus.intent.category.2D" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ArquivosActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode" />
+        <receiver android:name=".Instalador" android:exported="false" />
+        <provider
+            android:name=".Provedor"
+            android:authorities="com.titoproductions.launcher.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

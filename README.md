@@ -21,10 +21,19 @@ Para atualizar, instale por cima. **Não desinstale**, ou a organização se per
 - Jogos e entretenimento são separados por palpite (o que o app declara, se é de VR e uma
   lista de nomes conhecidos). Só acontece uma vez por app; a sua escolha vale depois.
 - App sem ícone ganha uma letra colorida. **⋮ > Trocar ícone** ou pelo PC.
-- **Conectar ao PC:** abra no navegador do PC o endereço mostrado e digite o PIN. Mesma rede,
-  não precisa de internet. Configura o launcher e passa arquivos (é preciso permitir o acesso
-  aos arquivos uma vez). Conexão sem criptografia: use só na sua rede. Deixe o launcher aberto.
-  A pasta Android/data não aparece.
+
+## Computador
+No launcher, **Computador**. No PC, abra o endereço mostrado, ou use
+[Abrir Quest (Wi-Fi)](https://github.com/titonerdplay/quest-launcher/releases/latest/download/Abrir.Quest.Wi-Fi.bat)
+/ [Abrir Quest (cabo USB)](https://github.com/titonerdplay/quest-launcher/releases/latest/download/Abrir.Quest.cabo.USB.bat) (Windows).
+Na primeira vez o Quest pergunta se permite o computador; a lista fica em
+**Computador > Computadores permitidos**. A conexão não é criptografada: use só na sua rede.
+O launcher precisa estar aberto e o Quest acordado.
+
+## Arquivos e APK
+**Arquivos** no launcher e no painel do PC: copiar, mover, renomear, apagar, instalar APK.
+Não há lixeira. Android/data não aparece. Com a Conexão do Quest ligada o APK instala sem
+perguntar; sem ela o Quest pede confirmação.
 
 ## Fechar apps (precisa da Depuração sem fio)
 Tudo no próprio Quest, em **Opções > Conexão para fechar apps**. Depois de reiniciar o
@@ -35,8 +44,8 @@ Plano B, se os menus não aparecerem: no PC, `adb tcpip 5555` (também se perde 
 Apps de sistema não são fechados (menos o navegador e o TV).
 
 ## Ainda não testado em um Quest
-Já confirmado: o app abre e abre jogos. Falta testar: pareamento, fechar apps, seletor de ícone
-no headset, permissão de arquivos e a conexão com o PC.
+Já confirmado: o app abre e abre jogos. Falta testar: pareamento, fechar apps, seletor de ícone,
+permissão de arquivos, instalação de APK, conexão com o PC e os dois programas do Windows.
 
 ## Ainda não existe
 Otimizador (Etapa 2) e acesso rápido pela dock (Etapa 3).

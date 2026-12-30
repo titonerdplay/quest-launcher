@@ -1,99 +1,187 @@
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meu Launcher - PC</title>
+<title>Meu Quest</title>
 <style>
+*{box-sizing:border-box}
 body{margin:0;font:15px system-ui,sans-serif;background:#0b0e14;color:#e8eef7}
-header{display:flex;gap:8px;align-items:center;padding:14px 24px;background:#121722;flex-wrap:wrap}
-h1{font-size:19px;color:#4fc3f7;margin:0 auto 0 0}
-main{padding:20px 24px;max-width:1100px;margin:auto}
-button,input,select,a.b{font:inherit;color:inherit;background:#1a2130;border:1px solid #2c3750;border-radius:8px;padding:7px 12px}
-button,a.b{cursor:pointer;text-decoration:none}
-button.on{background:#4fc3f7;color:#0b0e14}
-.app{display:flex;gap:10px;align-items:center;background:#1a2130;border-radius:12px;padding:8px 12px;margin-bottom:8px;flex-wrap:wrap}
-.app img{width:52px;height:52px;border-radius:12px;cursor:pointer}
-.app input.n{flex:1;min-width:160px}
-.arq{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid #222b3d}
-.arq span.p{cursor:pointer;color:#4fc3f7}
-#solta{border:2px dashed #2c3750;border-radius:12px;padding:26px;text-align:center;margin:12px 0}
-#msg{color:#ffca28;min-height:20px;padding:0 24px}
-small{color:#8a97ad}
+button,input,select,a.b{font:inherit;color:inherit;background:#1a2130;border:1px solid #2c3750;border-radius:10px;padding:8px 13px}
+button,a.b{cursor:pointer;text-decoration:none}button:hover,a.b:hover{border-color:#4fc3f7}
+button.on{background:#4fc3f7;color:#0b0e14;border-color:#4fc3f7}
 [hidden]{display:none!important}
+#entrar{max-width:460px;margin:14vh auto;text-align:center;background:#121722;padding:34px;border-radius:18px}
+#codigo{font-size:44px;letter-spacing:8px;color:#ffca28;margin:8px}
+#tudo{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+nav{background:#121722;padding:18px 12px;display:flex;flex-direction:column;gap:8px}
+nav h1{font-size:19px;color:#4fc3f7;margin:0 8px 12px}
+nav button{text-align:left}
+nav small{margin:14px 8px 0;color:#8a97ad}
+main{padding:22px 28px;min-width:0}
+h2{margin:0 0 4px}small,.dica{color:#8a97ad}
+.barra{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
+.app{display:flex;gap:10px;align-items:center;background:#1a2130;border-radius:14px;padding:8px 12px;margin-bottom:8px;flex-wrap:wrap}
+.app img{width:52px;height:52px;border-radius:12px;cursor:pointer}
+.app input.n{flex:1;min-width:150px}
+.arq{display:flex;gap:12px;align-items:center;padding:8px;border-bottom:1px solid #222b3d}
+.arq:hover{background:#141b28}.arq .nome{flex:1;overflow-wrap:anywhere}.arq .p{cursor:pointer;color:#4fc3f7}
+.solta{border:2px dashed #2c3750;border-radius:14px;padding:28px;text-align:center}
+.solta.em{border-color:#4fc3f7;background:#122033}
+#msg{position:fixed;right:18px;bottom:18px;max-width:420px;background:#24405c;padding:12px 16px;border-radius:12px;white-space:pre-wrap}
+#msg:empty{display:none}
 </style>
-<header><h1>Meu Launcher</h1>
-<span id="entrar"><input id="pin" placeholder="PIN de 6 números" maxlength="6"> <button id="ok">Entrar</button></span>
-<span id="abas" hidden><button id="bApps" class="on">Apps</button> <button id="bArq">Arquivos</button></span></header>
-<p id="msg"></p>
+
+<div id="entrar">
+  <h2>Conectar ao Quest</h2>
+  <p class="dica">Deixe o launcher aberto no Quest, clique abaixo e aceite o pedido lá.</p>
+  <p><input id="nomePc" value="Meu PC" maxlength="40"></p>
+  <p><button id="conectar" class="on">Conectar</button></p>
+  <div id="espera" hidden><div id="codigo"></div><p>Confira o código e toque em <b>Permitir</b> no Quest.</p></div>
+</div>
+
+<div id="tudo" hidden>
+<nav><h1>Meu Quest</h1>
+  <button id="bApps">🎮 Apps</button>
+  <button id="bArq">📁 Arquivos</button>
+  <button id="bApk">📦 Instalar APK</button>
+  <small>Atalhos</small>
+  <span id="atalhos" style="display:contents"></span>
+</nav>
 <main>
-<section id="apps" hidden>
-  <p><small>Arraste para mudar a ordem. Clique no ícone para trocar a imagem. ★ fixa no topo.</small></p>
-  <p><input id="filtro" placeholder="Buscar"> <button id="nova">+ Categoria</button></p>
+<section id="apps">
+  <h2>Apps</h2><div class="dica">Arraste para ordenar. Clique no ícone para trocar a imagem. ★ fixa no topo.</div>
+  <div class="barra"><input id="filtro" placeholder="Buscar"><button id="nova">+ Categoria</button></div>
   <div id="lista"></div>
 </section>
 <section id="arq" hidden>
-  <p><button id="sobe">⬆ Voltar</button> <b id="caminho"></b></p>
-  <div id="solta">Arraste arquivos aqui ou <input type="file" id="envio" multiple><br><small>Vão para a pasta aberta.</small></div>
-  <div id="arquivos"></div>
+  <h2 id="caminho">Arquivos</h2><small id="livre"></small>
+  <div class="barra"><button id="sobe">⬆ Voltar</button><button id="novaPasta">+ Nova pasta</button>
+    <button id="escolher">⬆ Enviar arquivos</button><button id="colar" hidden></button><button id="soltar" hidden>Cancelar</button></div>
+  <div id="arquivos" class="solta" style="padding:6px;text-align:left"></div>
+  <p class="dica">Arraste arquivos do PC para a lista para enviar.</p>
+  <input type="file" id="envio" multiple hidden>
+</section>
+<section id="apk" hidden>
+  <h2>Instalar APK</h2><div class="dica">O arquivo vai para Downloads e é instalado. Sem a Conexão do Quest ligada, confirme a instalação lá.</div>
+  <p></p><div id="soltaApk" class="solta">Arraste o .apk aqui<br><br><input type="file" id="arqApk" accept=".apk"></div>
 </section>
 <input type="file" id="imagem" accept="image/*" hidden>
-</main>
+</main></div>
+<div id="msg"></div>
 <script>
-let pin='', dados, dir='Download', alvo, arrastado;
 const $=id=>document.getElementById(id);
-const msg=t=>$('msg').textContent=t||'';
+let chave='';try{chave=localStorage.getItem('chave')||''}catch(e){}
+let dados={apps:[],categorias:[]},dir='Download',alvo,arrastado,area,versao=0,relogio;
+function msg(t,fica){$('msg').textContent=t||'';clearTimeout(relogio);if(t&&!fica)relogio=setTimeout(()=>$('msg').textContent='',6000)}
 const url=(c,q={})=>c+'?'+new URLSearchParams(q);
 async function api(c,q,op={}){
   let r;
-  try{r=await fetch(url(c,q),{...op,headers:{'X-Pin':pin}})}catch(e){msg('Sem resposta do Quest. O launcher está aberto?');throw e}
-  if(!r.ok){const t=await r.text();msg(t);throw new Error(t)}
+  try{r=await fetch(url(c,q),{...op,headers:{'X-Chave':chave}})}catch(e){msg('Sem resposta do Quest. O launcher está aberto?');throw e}
+  if(!r.ok){const t=await r.text();if(r.status===403&&t.includes('autorizado'))sair();msg(t);throw new Error(t)}
   return r;
 }
+const post=async(c,q,body)=>(await api(c,q,{method:'POST',body})).text();
 function el(tipo,props={},...filhos){const e=Object.assign(document.createElement(tipo),props);e.append(...filhos);return e}
+function sair(){$('tudo').hidden=true;$('entrar').hidden=false}
+function entrou(){$('entrar').hidden=true;$('tudo').hidden=false;aba('apps')}
+$('conectar').onclick=async()=>{
+  const[codigo,nova]=(await post('/api/pedir',{nome:$('nomePc').value})).split(' ');
+  chave=nova;$('codigo').textContent=codigo;$('espera').hidden=false;
+  for(let i=0;i<60;i++){
+    await new Promise(r=>setTimeout(r,1000));
+    const s=await(await api('/api/situacao')).text();
+    if(s==='ok'){try{localStorage.setItem('chave',chave)}catch(e){}$('espera').hidden=true;entrou();return}
+    if(s==='negado')break;
+  }
+  $('espera').hidden=true;msg('O Quest não autorizou.');
+};
+
 async function carregar(){dados=await(await api('/api/estado')).json();desenhar()}
-async function mudar(p,campo,valor){await api('/api/app',{p,[campo]:valor},{method:'POST'});await carregar()}
-let versao=0;
+async function mudar(p,campo,valor){await post('/api/app',{p,[campo]:valor});await carregar()}
 function desenhar(){
   const f=$('filtro').value.toLowerCase();
   $('lista').replaceChildren(...dados.apps.filter(a=>a.nome.toLowerCase().includes(f)).map(a=>{
-    const img=el('img',{src:url('/api/icone',{p:a.p,pin,v:versao}),title:'Trocar ícone',onclick:()=>{alvo=a.p;$('imagem').click()}});
+    const img=el('img',{src:url('/api/icone',{p:a.p,chave,v:versao}),title:'Trocar ícone',onclick:()=>{alvo=a.p;$('imagem').click()}});
     const nome=el('input',{className:'n',value:a.nome,title:a.p,onchange:()=>mudar(a.p,'nome',nome.value)});
     const cat=el('select',{onchange:()=>mudar(a.p,'categoria',cat.value)},el('option',{value:'',textContent:'Sem categoria'}),
       ...dados.categorias.map(c=>el('option',{value:c,textContent:c})));
     cat.value=a.categoria;
-    const fav=el('button',{textContent:'★',className:a.favorito?'on':'',onclick:()=>mudar(a.p,'favorito',a.favorito?0:1)});
-    const esc=el('button',{textContent:a.escondido?'Mostrar':'Esconder',onclick:()=>mudar(a.p,'escondido',a.escondido?0:1)});
-    const orig=el('button',{textContent:'↺ ícone',title:'Voltar ao ícone original',onclick:async()=>{await api('/api/icone/remover',{p:a.p},{method:'POST'});recarregarIcones()}});
-    const linha=el('div',{className:'app',draggable:true},img,nome,cat,fav,esc,orig);
+    const b=(t,fn,titulo='')=>el('button',{textContent:t,title:titulo,onclick:fn});
+    const fav=b('★',()=>mudar(a.p,'favorito',a.favorito?0:1),'Favorito');fav.className=a.favorito?'on':'';
+    const linha=el('div',{className:'app',draggable:true},img,nome,cat,fav,
+      b('▶ Abrir',async()=>msg(await post('/api/abrir',{p:a.p}))),
+      b('✕ Fechar',async()=>{if(confirm('Fechar '+a.nome+' no Quest?'))msg(await post('/api/fechar',{p:a.p}))}),
+      b(a.escondido?'Mostrar':'Esconder',()=>mudar(a.p,'escondido',a.escondido?0:1)),
+      b('↺',async()=>{await post('/api/icone/remover',{p:a.p});recarregarIcones()},'Voltar ao ícone original'));
     linha.ondragstart=()=>arrastado=a.p;
     linha.ondragover=e=>e.preventDefault();
-    linha.ondrop=async e=>{e.preventDefault();if(arrastado&&arrastado!==a.p){await api('/api/mover',{p:arrastado,destino:a.p},{method:'POST'});carregar()}arrastado=null};
+    linha.ondrop=async e=>{e.preventDefault();if(arrastado&&arrastado!==a.p){await post('/api/mover',{p:arrastado,destino:a.p});carregar()}arrastado=null};
     return linha;
   }));
 }
 function recarregarIcones(){setTimeout(()=>{versao++;carregar()},1500)}
-$('imagem').onchange=async e=>{const f=e.target.files[0];if(!f)return;await api('/api/icone',{p:alvo},{method:'POST',body:f});e.target.value='';msg('Ícone aplicado.');recarregarIcones()};
+$('imagem').onchange=async e=>{const f=e.target.files[0];if(!f)return;await post('/api/icone',{p:alvo},f);e.target.value='';msg('Ícone aplicado.');recarregarIcones()};
+
+const junta=n=>dir?dir+'/'+n:n;
 async function listar(){
-  $('caminho').textContent='/'+dir;
-  const l=await(await api('/api/arquivo/listar',{c:dir})).json();msg();
-  $('arquivos').replaceChildren(...l.map(x=>{
-    const c=dir?dir+'/'+x.nome:x.nome;
-    if(x.pasta)return el('div',{className:'arq'},el('span',{className:'p',textContent:'📁 '+x.nome,onclick:()=>{dir=c;listar()}}));
-    return el('div',{className:'arq'},el('span',{textContent:x.nome+' ('+(x.tamanho/1048576).toFixed(1)+' MB)'}),
-      el('a',{className:'b',textContent:'Baixar',href:url('/api/arquivo/baixar',{c,pin})}));
+  $('caminho').textContent=dir||'Início';
+  $('arquivos').replaceChildren();
+  const r=await(await api('/api/arquivo/listar',{c:dir})).json();
+  $('livre').textContent=(r.livre/1073741824).toFixed(1)+' GB livres';
+  $('arquivos').replaceChildren(...r.itens.map(x=>{
+    const c=junta(x.nome),b=(t,fn)=>el('button',{textContent:t,onclick:fn});
+    const nome=el('span',{className:'nome'+(x.pasta?' p':''),textContent:(x.pasta?'📁 ':x.nome.toLowerCase().endsWith('.apk')?'📦 ':'📄 ')+x.nome});
+    if(x.pasta)nome.onclick=()=>ir(c);
+    const linha=el('div',{className:'arq'},nome,el('small',{textContent:x.pasta?'':(x.tamanho/1048576).toFixed(1)+' MB'}));
+    if(!x.pasta)linha.append(el('a',{className:'b',textContent:'Baixar',href:url('/api/arquivo/baixar',{c,chave})}));
+    if(x.nome.toLowerCase().endsWith('.apk'))linha.append(b('Instalar',()=>instalar(c)));
+    linha.append(
+      b('Copiar',()=>guardar(c,x.nome,0)),b('Mover',()=>guardar(c,x.nome,1)),
+      b('Renomear',async()=>{const n=prompt('Novo nome',x.nome);if(n){await post('/api/arquivo/renomear',{c,nome:n});listar()}}),
+      b('Apagar',async()=>{if(confirm('Apagar "'+x.nome+'" do Quest? Não dá para recuperar.')){await post('/api/arquivo/apagar',{c});listar()}}));
+    return linha;
   }));
+  if(!r.itens.length)$('arquivos').append(el('p',{className:'dica',textContent:'Pasta vazia.'}));
 }
-async function enviar(files){
-  for(const f of files){msg('Enviando '+f.name+'…');await api('/api/arquivo/enviar',{dir,nome:f.name},{method:'POST',body:f})}
-  await listar();msg('Envio concluído.');
+function ir(d){dir=d;aba('arq')}
+function guardar(c,nome,mover){area={c,nome,mover};$('colar').textContent=(mover?'Mover "':'Colar "')+nome+'" aqui';$('colar').hidden=$('soltar').hidden=false;msg('Abra a pasta de destino.')}
+function limparArea(){area=null;$('colar').hidden=$('soltar').hidden=true}
+$('soltar').onclick=limparArea;
+$('colar').onclick=async()=>{msg('Trabalhando…',true);await post('/api/arquivo/transferir',{c:area.c,para:dir,mover:area.mover});limparArea();msg('Pronto.');listar()};
+function subirArquivo(pasta,f){
+  return new Promise((ok,erro)=>{
+    const x=new XMLHttpRequest();
+    x.open('POST',url('/api/arquivo/enviar',{dir:pasta,nome:f.name}));
+    x.setRequestHeader('X-Chave',chave);
+    x.upload.onprogress=e=>msg('Enviando '+f.name+': '+Math.round(100*e.loaded/e.total)+'%',true);
+    x.onload=()=>x.status===200?ok(x.responseText):(msg(x.responseText),erro());
+    x.onerror=()=>{msg('O envio falhou.');erro()};
+    x.send(f);
+  });
 }
-$('envio').onchange=e=>enviar([...e.target.files]).then(()=>e.target.value='');
-$('solta').ondragover=e=>e.preventDefault();
-$('solta').ondrop=e=>{e.preventDefault();enviar([...e.dataTransfer.files])};
-$('sobe').onclick=()=>{dir=dir.split('/').slice(0,-1).join('/');listar()};
-function aba(a){$('apps').hidden=a!=='apps';$('arq').hidden=a!=='arq';$('bApps').className=a==='apps'?'on':'';$('bArq').className=a==='arq'?'on':'';msg();a==='apps'?carregar():listar()}
-$('bApps').onclick=()=>aba('apps');$('bArq').onclick=()=>aba('arq');
+async function enviar(files){const onde=dir;for(const f of files)await subirArquivo(onde,f);msg('Envio concluído.');listar()}
+$('envio').onchange=e=>enviar([...e.target.files]).finally(()=>e.target.value='');
+$('escolher').onclick=()=>$('envio').click();
+async function instalar(c){msg('Instalando…',true);msg(await post('/api/arquivo/instalar',{c}))}
+async function enviarApk(f){
+  if(!f||!f.name.toLowerCase().endsWith('.apk'))return msg('Escolha um arquivo .apk.');
+  const nome=await subirArquivo('Download',f);
+  if(confirm('Instalar '+f.name+' no Quest?'))await instalar('Download/'+nome);else msg('Ficou salvo em Downloads.');
+}
+$('arqApk').onchange=e=>enviarApk(e.target.files[0]).finally(()=>e.target.value='');
+function solta(el,fn){
+  el.ondragover=e=>{e.preventDefault();el.classList.add('em')};
+  el.ondragleave=()=>el.classList.remove('em');
+  el.ondrop=e=>{e.preventDefault();el.classList.remove('em');fn([...e.dataTransfer.files])};
+}
+solta($('arquivos'),enviar);solta($('soltaApk'),f=>enviarApk(f[0]));
+window.ondragover=window.ondrop=e=>e.preventDefault();
+$('sobe').onclick=()=>ir(dir.split('/').slice(0,-1).join('/'));
+$('novaPasta').onclick=async()=>{const n=prompt('Nome da pasta');if(n){await post('/api/arquivo/pasta',{c:dir,nome:n});listar()}};
+function aba(a){for(const[s,b]of[['apps','bApps'],['arq','bArq'],['apk','bApk']]){$(s).hidden=s!==a;$(b).className=s===a?'on':''}if(a==='apps')carregar();if(a==='arq')listar()}
+$('bApps').onclick=()=>aba('apps');$('bArq').onclick=()=>aba('arq');$('bApk').onclick=()=>aba('apk');
+for(const[n,c]of[['Downloads','Download'],['Vídeos do Quest','Oculus/VideoShots'],['Fotos do Quest','Oculus/Screenshots'],['Imagens','Pictures'],['Filmes','Movies'],['Músicas','Music']])
+  $('atalhos').append(el('button',{textContent:n,onclick:()=>ir(c)}));
 $('filtro').oninput=desenhar;
-$('nova').onclick=async()=>{const n=prompt('Nome da categoria');if(n){await api('/api/categoria',{nome:n},{method:'POST'});carregar()}};
-async function entrar(){pin=$('pin').value.trim();await carregar();msg();$('entrar').hidden=true;$('abas').hidden=false;$('apps').hidden=false}
-$('ok').onclick=entrar;$('pin').onkeydown=e=>{if(e.key==='Enter')entrar()};
+$('nova').onclick=async()=>{const n=prompt('Nome da categoria');if(n){await post('/api/categoria',{nome:n});carregar()}};
+if(chave)api('/api/situacao').then(r=>r.text()).then(s=>{if(s==='ok')entrou()});
 </script>
 </html>

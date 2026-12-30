@@ -3,6 +3,7 @@ package com.titoproductions.launcher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -33,7 +34,6 @@ import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,13 +44,12 @@ public class MainActivity extends Activity {
     private static final int ESCOLHER_ICONE = 7;
     private String iconePara;
     private ServidorPc servidor;
-    private String pin;
     private static final String[] ORDENS = {"Minha ordem", "A–Z", "Recentes"};
 
     private Armazenamento armazenamento;
     Organizacao org;
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
-    private final Map<String, ApplicationInfo> infos = new HashMap<>();
+    private final Map<String, ApplicationInfo> infos = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, Intent> intencoes = new HashMap<>();
     final Map<String, String> nomes = new HashMap<>();
     final Map<String, Drawable> icones = new HashMap<>();
@@ -72,6 +71,8 @@ public class MainActivity extends Activity {
         armazenamento = new Armazenamento(this);
         org = armazenamento.carregar();
         montarTela();
+        carregarAparelhos();
+        if (prefs().getBoolean("sempreLigado", false)) ligarServidor();
         if (armazenamento.falhou()) alerta("Atenção",
                 "Não consegui ler sua organização salva. Nada será gravado por cima dela.");
     }
@@ -138,7 +139,9 @@ public class MainActivity extends Activity {
         abas.setOrientation(LinearLayout.VERTICAL);
         rolagem.addView(abas);
         lateral.addView(rolagem, new LinearLayout.LayoutParams(ENCHE, 0, 1));
-        lateral.addView(botao("Conectar ao PC", this::telaPc), margem(ENCHE, dp(46)));
+        lateral.addView(botao("📁 Arquivos", () -> startActivity(new Intent(this, ArquivosActivity.class))),
+                margem(ENCHE, dp(46)));
+        lateral.addView(botao("💻 Computador", this::telaPc), margem(ENCHE, dp(46)));
         lateral.addView(botao("Opções", this::opcoes), margem(ENCHE, dp(46)));
         raiz.addView(lateral, new LinearLayout.LayoutParams(dp(210), ENCHE));
 
@@ -486,7 +489,7 @@ public class MainActivity extends Activity {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), ESCOLHER_ICONE);
         } catch (Exception e) {
-            alerta("O Quest não abriu o seletor", "Troque o ícone pelo computador, em Conectar ao PC.");
+            alerta("O Quest não abriu o seletor", "Troque o ícone pelo computador, em Computador.");
         }
     }
 
@@ -543,6 +546,23 @@ public class MainActivity extends Activity {
         salvarEAtualizar();
     }
 
+    void abrirPeloPc(String p) {
+        if (!nomes.containsKey(p)) throw new IllegalArgumentException("App não encontrado.");
+        abrir(p);
+    }
+
+    /** Chamado fora da thread de interface. */
+    String fecharPeloPc(String p) throws Exception {
+        if (p == null || !infos.containsKey(p)) throw new IOException("App não encontrado.");
+        if (!Protegidos.podeFechar(p, sistema(p), getPackageName()))
+            throw new IOException("App do sistema: o launcher não fecha.");
+        Adb adb = Adb.get(this);
+        if (!adb.garantirConexao()) throw new IOException("Ligue a Conexão do Quest para fechar apps.");
+        String r = adb.shell("am force-stop " + p + " 2>&1; sleep 1; echo \"PID=[$(pidof " + p + ")]\"");
+        if (!r.contains("PID=[]")) throw new IOException("Não consegui confirmar que fechou: " + r.trim());
+        return "O app não está em execução.";
+    }
+
     void criarCategoriaPeloPc(String nome) {
         org.criarCategoria(nome);
         salvarEAtualizar();
@@ -561,68 +581,91 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private void telaPc() {
+    private final Aparelhos aparelhos = new Aparelhos();
+
+    private SharedPreferences prefs() { return getSharedPreferences("pc", MODE_PRIVATE); }
+
+    private void carregarAparelhos() {
+        for (Map.Entry<String, ?> e : getSharedPreferences("aparelhos", MODE_PRIVATE).getAll().entrySet())
+            aparelhos.restaurar(e.getKey(), String.valueOf(e.getValue()));
+    }
+
+    private void salvarAparelhos() {
+        SharedPreferences.Editor e = getSharedPreferences("aparelhos", MODE_PRIVATE).edit().clear();
+        for (Aparelhos.Aparelho a : aparelhos.todos()) if (a.lembrar) e.putString(a.id, a.nome);
+        e.apply();
+    }
+
+    private boolean ligarServidor() {
+        if (servidor != null) return true;
         try {
-            if (servidor == null) {
-                pin = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
-                ByteArrayOutputStream pagina = new ByteArrayOutputStream();
-                try (InputStream in = getAssets().open("pc.html")) {
-                    byte[] b = new byte[8192];
-                    int n;
-                    while ((n = in.read(b)) != -1) pagina.write(b, 0, n);
-                }
-                ServidorPc novo = new ServidorPc(pin, pagina.toByteArray(), new PainelPc(this));
-                novo.ligar(8080);
-                servidor = novo;
+            ByteArrayOutputStream pagina = new ByteArrayOutputStream();
+            try (InputStream in = getAssets().open("pc.html")) {
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) != -1) pagina.write(b, 0, n);
             }
+            ServidorPc novo = new ServidorPc(aparelhos, pagina.toByteArray(), new PainelPc(this),
+                    p -> runOnUiThread(() -> perguntarAparelho(p)));
+            novo.ligar(8080);
+            novo.anunciar(8081);
+            servidor = novo;
+            return true;
         } catch (IOException e) {
-            alerta("Não consegui ligar", String.valueOf(e.getMessage()));
-            return;
+            alerta("Não consegui ligar a conexão com o PC", String.valueOf(e.getMessage()));
+            return false;
         }
+    }
+
+    private void perguntarAparelho(Aparelhos.Pedido p) {
+        if (isFinishing()) return;
+        CheckBox sempre = new CheckBox(this);
+        sempre.setText("Sempre permitir este computador");
+        sempre.setChecked(true);
+        new AlertDialog.Builder(this).setTitle("Permitir este computador?")
+                .setMessage(p.nome + " · " + p.ip + "\n\nCódigo: " + p.codigo
+                        + "\nConfira se é o mesmo da tela do PC.\n\nEle poderá ver, apagar e instalar arquivos.")
+                .setView(sempre).setCancelable(false)
+                .setPositiveButton("Permitir", (d, i) -> {
+                    aparelhos.responder(p, true, sempre.isChecked());
+                    salvarAparelhos();
+                    // computador lembrado: a conexao liga junto com o launcher
+                    if (sempre.isChecked()) prefs().edit().putBoolean("sempreLigado", true).apply();
+                })
+                .setNegativeButton("Recusar", (d, i) -> aparelhos.responder(p, false, false)).show();
+    }
+
+    private void telaPc() {
+        if (!ligarServidor()) return;
         List<String> ip = enderecos();
-        String texto = ip.isEmpty() ? "O Quest não está em nenhuma rede Wi-Fi."
-                : "No navegador do PC (mesma rede) abra:\n\n" + TextUtils.join("\n", ip)
-                + "\n\nPIN: " + pin
-                + "\n\nDeixe o launcher aberto. Use só em uma rede sua: a conexão não é criptografada."
-                + (Environment.isExternalStorageManager() ? ""
-                : "\n\nPara passar arquivos, toque em Permitir arquivos (uma vez).");
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Conectar ao PC").setMessage(texto)
-                .setPositiveButton("Continuar ligado", null)
+        String texto = (ip.isEmpty() ? "O Quest não está em nenhuma rede Wi-Fi.\nCom cabo ainda funciona."
+                : "No navegador do PC (mesma rede):\n\n" + TextUtils.join("\n", ip))
+                + "\n\nOu rode o programa \"Abrir Quest\" no PC, que acha o Quest sozinho."
+                + "\nDeixe o launcher aberto. Use só em uma rede sua.";
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Computador")
+                .setMessage(texto).setPositiveButton("OK", null)
+                .setNeutralButton("Computadores permitidos", (x, i) -> listarAparelhos())
                 .setNegativeButton("Desligar", (x, i) -> {
+                    prefs().edit().putBoolean("sempreLigado", false).apply();
                     servidor.desligar();
                     servidor = null;
                 });
-        if (!Environment.isExternalStorageManager())
-            d.setNeutralButton("Permitir arquivos", (x, i) -> permitirArquivos());
         d.show();
     }
 
-    /** Primeiro pela tela do sistema; se ela nao existir no Quest, pelo ADB. */
-    private void permitirArquivos() {
-        try {
-            startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + getPackageName())));
-            return;
-        } catch (Exception semTela) {
-            android.util.Log.w("Launcher", "sem tela de permissao", semTela);
-        }
-        fundo.execute(() -> {
-            boolean ok = false;
-            try {
-                Adb adb = Adb.get(this);
-                if (adb.garantirConexao()) {
-                    adb.shell("appops set " + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
-                    ok = true;
-                }
-            } catch (Throwable e) {
-                android.util.Log.w("Launcher", "appops", e);
-            }
-            boolean deu = ok;
-            runOnUiThread(() -> {
-                if (deu) alerta("Pronto", "Acesso aos arquivos liberado.");
-                else avisoSemConexao();
-            });
-        });
+    private void listarAparelhos() {
+        List<Aparelhos.Aparelho> todos = aparelhos.todos();
+        if (todos.isEmpty()) { alerta("Computadores permitidos", "Nenhum ainda."); return; }
+        String[] nomesPc = new String[todos.size()];
+        for (int i = 0; i < nomesPc.length; i++)
+            nomesPc[i] = todos.get(i).nome + (todos.get(i).lembrar ? "" : " · só agora");
+        new AlertDialog.Builder(this).setTitle("Toque para remover")
+                .setItems(nomesPc, (d, i) -> confirmar("Remover " + nomesPc[i] + "?",
+                        "Ele vai precisar pedir permissão de novo.", () -> {
+                            aparelhos.remover(todos.get(i).id);
+                            salvarAparelhos();
+                        }))
+                .setNegativeButton("Fechar", null).show();
     }
 
     private void escolherCategoria(String p) {
@@ -750,7 +793,7 @@ public class MainActivity extends Activity {
         caixa.addView(estado);
         ScrollView rolagem = new ScrollView(this);
         rolagem.addView(caixa);
-        new AlertDialog.Builder(this).setTitle("Conexão para fechar apps")
+        new AlertDialog.Builder(this).setTitle("Conexão do Quest (fechar apps e instalar)")
                 .setView(rolagem).setNegativeButton("Fechar", null).show();
     }
 
@@ -763,7 +806,7 @@ public class MainActivity extends Activity {
     }
 
     private void opcoes() {
-        String[] op = {"Conexão para fechar apps",
+        String[] op = {"Conexão do Quest (fechar apps e instalar)",
                 (org.mostrarSistema ? "Esconder" : "Mostrar") + " apps de sistema",
                 (comEscondidos ? "Ocultar" : "Ver") + " apps que escondi"};
         new AlertDialog.Builder(this).setTitle("Opções").setItems(op, (d, i) -> {

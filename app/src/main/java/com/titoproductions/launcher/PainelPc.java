@@ -54,6 +54,12 @@ final class PainelPc implements ServidorPc.Tratador {
             naTela(() -> { tela.moverPeloPc(p, q.get("destino")); return null; });
             return ServidorPc.Resposta.texto(200, "ok");
         }
+        if (caminho.equals("/api/abrir") && post) {
+            naTela(() -> { tela.abrirPeloPc(p); return null; });
+            return ServidorPc.Resposta.texto(200, "Pedido de abrir enviado ao Quest.");
+        }
+        if (caminho.equals("/api/fechar") && post)
+            return ServidorPc.Resposta.texto(200, tela.fecharPeloPc(p));
         if (caminho.equals("/api/categoria") && post) {
             naTela(() -> { tela.criarCategoriaPeloPc(q.getOrDefault("nome", "").trim()); return null; });
             return ServidorPc.Resposta.texto(200, "ok");
@@ -98,15 +104,32 @@ final class PainelPc implements ServidorPc.Tratador {
 
     private ServidorPc.Resposta arquivos(boolean post, String caminho, Map<String, String> q,
                                          InputStream corpo, long tamanho) throws Exception {
-        if (!Environment.isExternalStorageManager())
-            return ServidorPc.Resposta.texto(403, "Falta permitir o acesso aos arquivos no Quest.");
+        if (!Environment.isExternalStorageManager()) {
+            if (!ArquivosActivity.liberarPeloAdb(tela) || !Environment.isExternalStorageManager())
+                return ServidorPc.Resposta.texto(403,
+                        "Falta permitir o acesso: no Quest, toque em Arquivos e em Permitir.");
+        }
         File raiz = Environment.getExternalStorageDirectory();
-        if (caminho.equals("/api/arquivo/enviar") && post) {
+        if (post && caminho.equals("/api/arquivo/enviar")) {
             File f = Arquivos.receber(Arquivos.dentro(raiz, q.getOrDefault("dir", "Download")),
                     q.get("nome"), corpo, tamanho);
             return ServidorPc.Resposta.texto(200, f.getName());
         }
         File f = Arquivos.dentro(raiz, q.get("c"));
+        if (post) {
+            switch (caminho) {
+                case "/api/arquivo/pasta": Arquivos.novaPasta(f, q.get("nome")); break;
+                case "/api/arquivo/renomear": Arquivos.renomear(f, q.get("nome")); break;
+                case "/api/arquivo/apagar": Arquivos.apagar(raiz, f); break;
+                case "/api/arquivo/transferir":
+                    Arquivos.transferir(f, Arquivos.dentro(raiz, q.get("para")), "1".equals(q.get("mover")));
+                    break;
+                case "/api/arquivo/instalar":
+                    return ServidorPc.Resposta.texto(200, Instalador.instalar(tela, f));
+                default: return ServidorPc.Resposta.texto(404, "Não existe.");
+            }
+            return ServidorPc.Resposta.texto(200, "ok");
+        }
         if (caminho.equals("/api/arquivo/baixar") && f.isFile()) {
             ServidorPc.Resposta r = new ServidorPc.Resposta(200, "application/octet-stream",
                     new FileInputStream(f), f.length());
@@ -119,9 +142,11 @@ final class PainelPc implements ServidorPc.Tratador {
             Arrays.sort(filhos, Comparator.<File, Boolean>comparing(File::isFile)
                     .thenComparing(x -> x.getName().toLowerCase(Locale.ROOT)));
             JSONArray a = new JSONArray();
-            for (File x : filhos) a.put(new JSONObject().put("nome", x.getName())
-                    .put("pasta", x.isDirectory()).put("tamanho", x.length()));
-            return ServidorPc.Resposta.json(a.toString());
+            for (File x : filhos) if (!x.getName().startsWith("."))
+                a.put(new JSONObject().put("nome", x.getName())
+                        .put("pasta", x.isDirectory()).put("tamanho", x.length()));
+            return ServidorPc.Resposta.json(new JSONObject().put("itens", a)
+                    .put("livre", raiz.getUsableSpace()).toString());
         }
         return ServidorPc.Resposta.texto(404, "Não encontrado.");
     }

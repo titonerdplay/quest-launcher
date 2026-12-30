@@ -12,7 +12,7 @@ public class Teste {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
                 "http://127.0.0.1:18099" + caminho).openConnection(java.net.Proxy.NO_PROXY);
         c.setRequestMethod(metodo);
-        if (pin != null) c.setRequestProperty("X-Pin", pin);
+        if (pin != null) c.setRequestProperty("X-Chave", pin);
         if (corpo != null) { c.setDoOutput(true); c.getOutputStream().write(corpo.getBytes()); }
         int cod = c.getResponseCode();
         java.io.InputStream in = cod < 400 ? c.getInputStream() : c.getErrorStream();
@@ -72,14 +72,43 @@ public class Teste {
         try { Arquivos.receber(raiz, "b.txt", new java.io.ByteArrayInputStream(d), 9); throw new AssertionError("parcial"); }
         catch (java.io.IOException ok) { igual(2, raiz.list().length, "envio incompleto nao fica"); }
 
-        ServidorPc srv = new ServidorPc("123456", "<h1>oi</h1>".getBytes(), (m, c, q, in, n) ->
-                ServidorPc.Resposta.texto(200, m + " " + c + " " + q.get("p") + " " + in.readAllBytes().length));
+        java.io.File sub = Arquivos.novaPasta(raiz, "p");
+        java.io.File a1 = new java.io.File(raiz, "a.txt");
+        igual(true, new java.io.File(raiz, "a (1).txt").exists(), "base");
+        Arquivos.transferir(a1, sub, false);
+        igual(true, a1.exists() && new java.io.File(sub, "a.txt").exists(), "copiar");
+        igual("a (1).txt", Arquivos.transferir(a1, sub, true).getName(), "mover sem sobrescrever");
+        try { Arquivos.transferir(sub, sub, true); throw new AssertionError("x"); }
+        catch (java.io.IOException ok) { System.out.println("ok pasta nela mesma"); }
+        try { Arquivos.renomear(sub, "../fora"); throw new AssertionError("x"); }
+        catch (java.io.IOException ok) { System.out.println("ok renomear invalido"); }
+        try { Arquivos.apagar(raiz, raiz); throw new AssertionError("x"); }
+        catch (java.io.IOException ok) { System.out.println("ok nao apaga a raiz"); }
+        Arquivos.apagar(raiz, sub);
+        igual(false, sub.exists(), "apagar pasta");
+        igual("'a'\\''b'", Arquivos.aspas("a'b"), "aspas do shell");
+
+        Aparelhos ap = new Aparelhos();
+        java.util.List<Aparelhos.Pedido> pedidos = new java.util.ArrayList<>();
+        ServidorPc srv = new ServidorPc(ap, "<h1>oi</h1>".getBytes(), (m, c, q, in, n) ->
+                ServidorPc.Resposta.texto(200, m + " " + c + " " + q.get("p") + " " + in.readAllBytes().length),
+                pedidos::add);
         srv.ligar(18099);
         igual("200 <h1>oi</h1>", pedir("GET", "/", null, null), "pagina");
-        igual("403 PIN errado.", pedir("GET", "/api/x", "000000", null), "pin errado");
-        igual("200 POST /api/x a b 5", pedir("POST", "/api/x?p=a%20b", "123456", "12345"), "pin certo com corpo");
-        for (int i = 0; i < 10; i++) pedir("GET", "/api/x", "1", null);
-        igual(true, pedir("GET", "/api/x", "123456", null).startsWith("429"), "bloqueia forca bruta");
+        igual(true, pedir("GET", "/api/x", "falsa", null).startsWith("403"), "sem autorizacao");
+        String chave = pedir("POST", "/api/pedir?nome=PC", null, "").split(" ")[2];
+        igual("200 aguardando", pedir("GET", "/api/situacao", chave, null), "aguardando");
+        igual(true, pedir("GET", "/api/x", chave, null).startsWith("403"), "antes de permitir");
+        igual(true, pedir("POST", "/api/pedir?nome=outro", null, "").startsWith("429"), "um pedido por vez");
+        ap.responder(pedidos.get(0), true, true);
+        igual("200 POST /api/x a b 5", pedir("POST", "/api/x?p=a%20b", chave, "12345"), "autorizado");
+        ap.remover(ap.todos().get(0).id);
+        igual(true, pedir("GET", "/api/x", chave, null).startsWith("403"), "removido perde o acesso");
+        pedir("POST", "/api/pedir", null, "");
+        ap.responder(pedidos.get(1), false, false);
+        igual(true, pedir("POST", "/api/pedir", null, "").startsWith("429"), "recusado nao insiste");
+        igual(false, ServidorPc.hostAceito("site-malicioso.com:8080"), "host estranho");
+        igual(true, ServidorPc.hostAceito("192.168.0.10:8080"), "host ip");
         srv.desligar();
 
         String eu = "com.titoproductions.launcher";
