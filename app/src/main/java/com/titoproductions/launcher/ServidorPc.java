@@ -135,6 +135,7 @@ final class ServidorPc {
             }
             if (chave == null) chave = q.get("chave");
             Resposta r;
+            Limitado lido = null;
             if (!hostAceito(host)) {
                 r = Resposta.texto(403, "Endereço não aceito.");
             } else if (caminho.equals("/")) {
@@ -152,10 +153,16 @@ final class ServidorPc {
                 r = Resposta.texto(403, "Este computador não está autorizado.");
             } else {
                 try {
-                    r = tratador.tratar(partes[0], caminho, q, new Limitado(in, tamanho), tamanho);
+                    r = tratador.tratar(partes[0], caminho, q, lido = new Limitado(in, tamanho), tamanho);
                 } catch (Exception e) {
                     r = Resposta.texto(500, "Erro: " + e.getMessage());
                 }
+            }
+            // um erro antes de ler o envio travava o navegador em 0%: descarta o corpo primeiro
+            if (r.codigo >= 400 && tamanho > 0) {
+                InputStream resto = new Limitado(in, tamanho - (lido == null ? 0 : lido.total));
+                byte[] lixo = new byte[65536];
+                while (resto.read(lixo) != -1) { }
             }
             responder(s.getOutputStream(), r);
         } catch (Exception ignorado) {
@@ -193,17 +200,18 @@ final class ServidorPc {
     /** Le no maximo o tamanho anunciado do corpo. */
     private static final class Limitado extends FilterInputStream {
         private long resta;
+        long total = 0;
         Limitado(InputStream in, long n) { super(in); resta = n; }
         @Override public int read() throws IOException {
             if (resta <= 0) return -1;
             int c = super.read();
-            if (c >= 0) resta--;
+            if (c >= 0) { resta--; total++; }
             return c;
         }
         @Override public int read(byte[] b, int o, int l) throws IOException {
             if (resta <= 0) return -1;
             int n = super.read(b, o, (int) Math.min(l, resta));
-            if (n > 0) resta -= n;
+            if (n > 0) { resta -= n; total += n; }
             return n;
         }
     }

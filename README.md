@@ -23,17 +23,19 @@ Para atualizar, instale por cima. **Não desinstale**, ou a organização se per
 - App sem ícone ganha uma letra colorida. **⋮ > Trocar ícone** ou pelo PC.
 
 ## Computador
-No launcher, **Computador**. No PC, abra o endereço mostrado, ou use
-[Abrir Quest (Wi-Fi)](https://github.com/titonerdplay/quest-launcher/releases/latest/download/Abrir.Quest.Wi-Fi.bat)
-/ [Abrir Quest (cabo USB)](https://github.com/titonerdplay/quest-launcher/releases/latest/download/Abrir.Quest.cabo.USB.bat) (Windows).
-Na primeira vez o Quest pergunta se permite o computador; a lista fica em
-**Computador > Computadores permitidos**. A conexão não é criptografada: use só na sua rede.
-O launcher precisa estar aberto e o Quest acordado.
+Baixe o [MeuQuest.exe](https://github.com/titonerdplay/quest-launcher/releases/latest/download/MeuQuest.exe)
+(Windows). Ele procura o Quest por cabo e por Wi-Fi. Na primeira vez, toque em **Permitir** no
+launcher do Quest. A tela é um espelho do launcher: clique abre o app no Quest, botão direito
+abre o menu, arrastar muda a ordem, soltar uma imagem num app troca o ícone.
+
+A conexão fica em segundo plano (desligue em **Computador**) enquanto o Quest estiver acordado.
+Só computadores permitidos acessam, mas qualquer um na rede pode *pedir* acesso, e a conexão
+não é criptografada: use só na sua rede.
 
 ## Arquivos e APK
-**Arquivos** no launcher e no painel do PC: copiar, mover, renomear, apagar, instalar APK.
-Não há lixeira. Android/data não aparece. Com a Conexão do Quest ligada o APK instala sem
-perguntar; sem ela o Quest pede confirmação.
+**Arquivos** no launcher e no PC: copiar, mover, renomear, apagar, instalar APK. Não há lixeira.
+Android/data não aparece. Se o Quest não mostrar a tela de permissão, ligue o cabo e use
+**Liberar permissões** no programa do PC.
 
 ## Fechar apps (precisa da Depuração sem fio)
 Tudo no próprio Quest, em **Opções > Conexão para fechar apps**. Depois de reiniciar o
@@ -45,7 +47,7 @@ Apps de sistema não são fechados (menos o navegador e o TV).
 
 ## Ainda não testado em um Quest
 Já confirmado: o app abre e abre jogos. Falta testar: pareamento, fechar apps, seletor de ícone,
-permissão de arquivos, instalação de APK, conexão com o PC e os dois programas do Windows.
+permissão de arquivos, instalação de APK, conexão com o PC e o programa do Windows, o segundo plano.
 
 ## Ainda não existe
 Otimizador (Etapa 2) e acesso rápido pela dock (Etapa 3).

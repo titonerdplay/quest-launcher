@@ -14,80 +14,142 @@ import java.util.concurrent.TimeUnit;
 
 /** As acoes que o navegador do PC pode pedir. */
 final class PainelPc implements ServidorPc.Tratador {
-    private final MainActivity tela;
+    private final Nucleo n;
 
-    PainelPc(MainActivity tela) { this.tela = tela; }
+    PainelPc(Nucleo n) { this.n = n; }
 
-    /** A organizacao so e tocada na thread de interface. */
+    /** A organizacao so e tocada na thread principal. */
     private <T> T naTela(java.util.concurrent.Callable<T> c) throws Exception {
         FutureTask<T> t = new FutureTask<>(c);
-        tela.runOnUiThread(t);
+        n.principal.post(t);
         return t.get(10, TimeUnit.SECONDS);
     }
+
+    private static ServidorPc.Resposta ok(String t) { return ServidorPc.Resposta.texto(200, t); }
 
     public ServidorPc.Resposta tratar(String metodo, String caminho, Map<String, String> q,
                                       InputStream corpo, long tamanho) throws Exception {
         boolean post = metodo.equals("POST");
         String p = q.get("p");
+        if (caminho.equals("/api/versao")) return ok(String.valueOf(n.versao));
         if (caminho.equals("/api/estado")) return ServidorPc.Resposta.json(naTela(this::estado));
         if (caminho.equals("/api/icone") && !post) return icone(p);
-        if (caminho.equals("/api/icone") && post) {
-            if (!naTela(() -> tela.nomes.containsKey(p))) return ServidorPc.Resposta.texto(404, "App não encontrado.");
-            if (tamanho > 8 * 1024 * 1024) return ServidorPc.Resposta.texto(413, "Imagem grande demais (máx. 8 MB).");
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] pedaco = new byte[65536];
-            int n;
-            while ((n = corpo.read(pedaco)) != -1) b.write(pedaco, 0, n);
-            Icones.salvar(tela, p, b.toByteArray());
-            return recarregar();
+        if (caminho.equals("/api/arquivo/baixar") && !post) return arquivos(false, caminho, q, corpo, tamanho);
+        if (caminho.equals("/api/arquivo/listar")) return arquivos(false, caminho, q, corpo, tamanho);
+        if (!post) return ServidorPc.Resposta.texto(404, "Não existe.");
+        switch (caminho) {
+            case "/api/icone":
+            case "/api/icone/remover":
+                if (!naTela(() -> n.nomes.containsKey(p))) return ServidorPc.Resposta.texto(404, "App não encontrado.");
+                if (caminho.endsWith("remover")) Icones.arquivo(n.app, p).delete();
+                else {
+                    if (tamanho > 8 * 1024 * 1024) return ServidorPc.Resposta.texto(413, "Imagem grande demais (máx. 8 MB).");
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] pedaco = new byte[65536];
+                    int lidos;
+                    while ((lidos = corpo.read(pedaco)) != -1) b.write(pedaco, 0, lidos);
+                    Icones.salvar(n.app, p, b.toByteArray());
+                }
+                naTela(() -> { n.versao++; n.carregarApps(); return null; });
+                return ok("ok");
+            case "/api/app":
+                naTela(() -> { n.alterarApp(p, q); return null; });
+                return ok("ok");
+            case "/api/mover":
+                naTela(() -> {
+                    n.org.mover(p, q.get("destino"));
+                    n.org.ordenacao = Organizacao.MANUAL;
+                    n.salvar();
+                    return null;
+                });
+                return ok("ok");
+            case "/api/ordem":
+                naTela(() -> { n.org.ordenacao = (n.org.ordenacao + 1) % 3; n.salvar(); return null; });
+                return ok("ok");
+            case "/api/categoria":
+                naTela(() -> {
+                    String nome = q.getOrDefault("nome", "").trim(), antiga = q.get("antiga");
+                    if (antiga == null) n.org.criarCategoria(nome);
+                    else if (nome.isEmpty()) n.org.apagarCategoria(antiga);
+                    else n.org.renomearCategoria(antiga, nome);
+                    n.salvar();
+                    return null;
+                });
+                return ok("ok");
+            case "/api/abrir":
+                return ok(n.abrirPeloPc(p, () -> naTela(() -> n.intencoes.get(p))));
+            case "/api/fechar":
+                return ok(n.fechar(p));
+            case "/api/apk/enviar": {
+                // pasta do proprio app: nao precisa da permissao de arquivos
+                File apk = Arquivos.receber(pastaApks(), q.get("nome"), contado(q.get("nome"), corpo, tamanho), tamanho);
+                n.status("Recebido: " + apk.getName());
+                return ok(apk.getName());
+            }
+            case "/api/apk/instalar": {
+                File apk = Arquivos.dentro(pastaApks(), q.get("nome"));
+                n.status("Instalando " + apk.getName() + "…");
+                try {
+                    String r = instalar(apk);
+                    n.status(r);
+                    return ok(r);
+                } catch (Exception e) {
+                    n.status("Não instalou " + apk.getName());
+                    throw e;
+                }
+            }
+            default:
+                return arquivos(true, caminho, q, corpo, tamanho);
         }
-        if (caminho.equals("/api/icone/remover") && post) {
-            if (!naTela(() -> tela.nomes.containsKey(p))) return ServidorPc.Resposta.texto(404, "App não encontrado.");
-            Icones.arquivo(tela, p).delete();
-            return recarregar();
-        }
-        if (caminho.equals("/api/app") && post) {
-            naTela(() -> { tela.alterarApp(p, q); return null; });
-            return ServidorPc.Resposta.texto(200, "ok");
-        }
-        if (caminho.equals("/api/mover") && post) {
-            naTela(() -> { tela.moverPeloPc(p, q.get("destino")); return null; });
-            return ServidorPc.Resposta.texto(200, "ok");
-        }
-        if (caminho.equals("/api/abrir") && post) {
-            naTela(() -> { tela.abrirPeloPc(p); return null; });
-            return ServidorPc.Resposta.texto(200, "Pedido de abrir enviado ao Quest.");
-        }
-        if (caminho.equals("/api/fechar") && post)
-            return ServidorPc.Resposta.texto(200, tela.fecharPeloPc(p));
-        if (caminho.equals("/api/categoria") && post) {
-            naTela(() -> { tela.criarCategoriaPeloPc(q.getOrDefault("nome", "").trim()); return null; });
-            return ServidorPc.Resposta.texto(200, "ok");
-        }
-        if (caminho.startsWith("/api/arquivo")) return arquivos(post, caminho, q, corpo, tamanho);
-        return ServidorPc.Resposta.texto(404, "Não existe.");
     }
 
-    private ServidorPc.Resposta recarregar() throws Exception {
-        naTela(() -> { tela.carregarApps(); return null; });
-        return ServidorPc.Resposta.texto(200, "ok");
+    private File pastaApks() throws IOException {
+        File f = n.app.getExternalFilesDir("apks");
+        if (f == null) throw new IOException("Armazenamento indisponível.");
+        return f;
+    }
+
+    private String instalar(File apk) throws Exception {
+        if (!Adb.get(n.app).garantirConexao() && !naTela(() -> n.tela != null))
+            throw new IOException("O Quest precisa mostrar a confirmação: abra o launcher nele e tente de novo.");
+        return Instalador.instalar(n.app, apk);
+    }
+
+    /** Mostra o andamento do envio no Quest enquanto o arquivo chega. */
+    private InputStream contado(String nome, InputStream in, long tamanho) {
+        return new FilterInputStream(in) {
+            private long total;
+            private int anterior = -1;
+            @Override public int read(byte[] b, int o, int l) throws IOException {
+                int lidos = super.read(b, o, l);
+                if (lidos > 0) total += lidos;
+                int pct = tamanho > 0 ? (int) (total * 100 / tamanho) : 100;
+                if (pct / 5 != anterior) {
+                    anterior = pct / 5;
+                    n.status(pct < 100 ? "Recebendo " + nome + ": " + pct + "%" : "Recebido: " + nome);
+                }
+                return lidos;
+            }
+        };
     }
 
     private String estado() throws JSONException {
-        Organizacao o = tela.org;
+        Organizacao o = n.org;
         JSONArray apps = new JSONArray();
-        for (String p : o.listar(tela.visiveis(), null, "", true)) {
-            apps.put(new JSONObject().put("p", p).put("nome", tela.nomes.get(p))
+        for (String p : o.listar(n.visiveis(), null, "", true)) {
+            apps.put(new JSONObject().put("p", p).put("nome", n.nomes.get(p))
                     .put("categoria", o.categoriaDe.getOrDefault(p, ""))
                     .put("favorito", o.favoritos.contains(p))
+                    .put("novo", o.novos.contains(p))
                     .put("escondido", o.escondidos.contains(p)));
         }
         return new JSONObject().put("apps", apps).put("categorias", new JSONArray(o.categorias))
+                .put("ordem", o.ordenacao).put("versao", n.versao)
                 .put("arquivos", Environment.isExternalStorageManager()).toString();
     }
 
     private ServidorPc.Resposta icone(String p) throws Exception {
-        Drawable d = naTela(() -> tela.icones.get(p));
+        Drawable d = naTela(() -> n.icones.get(p));
         if (d == null) return ServidorPc.Resposta.texto(404, "Sem ícone.");
         byte[] png = naTela(() -> {
             Bitmap b = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
@@ -105,14 +167,14 @@ final class PainelPc implements ServidorPc.Tratador {
     private ServidorPc.Resposta arquivos(boolean post, String caminho, Map<String, String> q,
                                          InputStream corpo, long tamanho) throws Exception {
         if (!Environment.isExternalStorageManager()) {
-            if (!ArquivosActivity.liberarPeloAdb(tela) || !Environment.isExternalStorageManager())
+            if (!ArquivosActivity.liberarPeloAdb(n.app) || !Environment.isExternalStorageManager())
                 return ServidorPc.Resposta.texto(403,
-                        "Falta permitir o acesso: no Quest, toque em Arquivos e em Permitir.");
+                        "Falta permitir o acesso aos arquivos. Ligue o cabo e use Liberar permissões no programa do PC.");
         }
         File raiz = Environment.getExternalStorageDirectory();
         if (post && caminho.equals("/api/arquivo/enviar")) {
             File f = Arquivos.receber(Arquivos.dentro(raiz, q.getOrDefault("dir", "Download")),
-                    q.get("nome"), corpo, tamanho);
+                    q.get("nome"), contado(q.get("nome"), corpo, tamanho), tamanho);
             return ServidorPc.Resposta.texto(200, f.getName());
         }
         File f = Arquivos.dentro(raiz, q.get("c"));
@@ -125,7 +187,7 @@ final class PainelPc implements ServidorPc.Tratador {
                     Arquivos.transferir(f, Arquivos.dentro(raiz, q.get("para")), "1".equals(q.get("mover")));
                     break;
                 case "/api/arquivo/instalar":
-                    return ServidorPc.Resposta.texto(200, Instalador.instalar(tela, f));
+                    return ServidorPc.Resposta.texto(200, instalar(f));
                 default: return ServidorPc.Resposta.texto(404, "Não existe.");
             }
             return ServidorPc.Resposta.texto(200, "ok");

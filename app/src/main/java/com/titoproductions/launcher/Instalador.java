@@ -51,6 +51,7 @@ final class Instalador extends BroadcastReceiver {
             String m = estado == PackageInstaller.STATUS_SUCCESS ? "App instalado."
                     : "Não instalou: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(c, m, Toast.LENGTH_LONG).show();
+            Nucleo.get(c).status(m);
         }
     }
 }

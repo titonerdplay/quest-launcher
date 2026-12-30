@@ -171,7 +171,7 @@ public class ArquivosActivity extends Activity {
         try {
             Adb adb = Adb.get(c);
             if (!adb.garantirConexao()) return false;
-            adb.shell("appops set " + c.getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
+            adb.shell("appops set --uid " + c.getPackageName() + " MANAGE_EXTERNAL_STORAGE allow");
             return true;
         } catch (Throwable e) {
             android.util.Log.w("Launcher", "appops", e);

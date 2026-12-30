@@ -3,10 +3,7 @@ package com.titoproductions.launcher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
 import android.content.res.ColorStateList;
 import android.graphics.Outline;
@@ -43,16 +40,17 @@ public class MainActivity extends Activity {
             DESTAQUE = 0xFF4FC3F7;
     private static final int ESCOLHER_ICONE = 7;
     private String iconePara;
-    private ServidorPc servidor;
+    private Nucleo nucleo;
+    private TextView barra;
+    private AlertDialog pergunta;
+    private static boolean ofereceu = false;
     private static final String[] ORDENS = {"Minha ordem", "A–Z", "Recentes"};
 
-    private Armazenamento armazenamento;
     Organizacao org;
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
-    private final Map<String, ApplicationInfo> infos = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<String, Intent> intencoes = new HashMap<>();
-    final Map<String, String> nomes = new HashMap<>();
-    final Map<String, Drawable> icones = new HashMap<>();
+    private Map<String, ApplicationInfo> infos;
+    private Map<String, String> nomes;
+    private Map<String, Drawable> icones;
     private List<String> itens = new ArrayList<>();
 
     private String categoria = null;
@@ -68,26 +66,67 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle estado) {
         super.onCreate(estado);
-        armazenamento = new Armazenamento(this);
-        org = armazenamento.carregar();
+        nucleo = Nucleo.get(this);
+        org = nucleo.org;
+        infos = nucleo.infos;
+        nomes = nucleo.nomes;
+        icones = nucleo.icones;
         montarTela();
-        carregarAparelhos();
-        if (prefs().getBoolean("sempreLigado", false)) ligarServidor();
-        if (armazenamento.falhou()) alerta("Atenção",
+        ServicoPc.ligarSeQuiser(this);
+        if (nucleo.armazenamento.falhou()) alerta("Atenção",
                 "Não consegui ler sua organização salva. Nada será gravado por cima dela.");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        carregarApps();
+        nucleo.tela = this;
+        nucleo.carregarApps();
+        atualizar();
+        mostrarEnvio();
+        Aparelhos.Pedido p = nucleo.pedidoPendente();
+        if (p != null) perguntarAparelho(p);
+        else oferecerPermissao();
+    }
+
+    @Override
+    protected void onPause() {
+        if (nucleo.tela == this) nucleo.tela = null;
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         fundo.shutdown();
-        if (servidor != null) servidor.desligar();
         super.onDestroy();
+    }
+
+    /** Chamado pelo Nucleo quando algo muda, inclusive pelo computador. */
+    void mudou() { atualizar(); }
+
+    void mostrarEnvio() {
+        barra.setText(nucleo.status);
+        barra.setVisibility(nucleo.status.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void oferecerPermissao() {
+        if (ofereceu || Environment.isExternalStorageManager()
+                || getSharedPreferences("pc", MODE_PRIVATE).getBoolean("naoPerguntar", false)) return;
+        ofereceu = true;
+        new AlertDialog.Builder(this).setTitle("Permitir acesso aos arquivos?")
+                .setMessage("É o que deixa você mexer nos arquivos aqui e pelo PC.\n\nSe a tela de "
+                        + "permissão não aparecer, ligue o cabo e use Liberar permissões no programa do PC.")
+                .setPositiveButton("Permitir", (d, i) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        alerta("O Quest não tem essa tela", "Use o programa do PC com o cabo, em Liberar permissões.");
+                    }
+                })
+                .setNeutralButton("Não perguntar de novo", (d, i) -> getSharedPreferences("pc", MODE_PRIVATE)
+                        .edit().putBoolean("naoPerguntar", true).apply())
+                .setNegativeButton("Agora não", null).show();
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -206,6 +245,12 @@ public class MainActivity extends Activity {
         grade.setOnItemClickListener((pai, v, i, id) -> tocar(itens.get(i)));
         grade.setOnItemLongClickListener((pai, v, i, id) -> { menu(itens.get(i)); return true; });
         direita.addView(grade, new LinearLayout.LayoutParams(ENCHE, 0, 1));
+        barra = new TextView(this);
+        barra.setTextColor(FUNDO);
+        barra.setBackgroundColor(DESTAQUE);
+        barra.setPadding(dp(14), dp(6), dp(14), dp(6));
+        barra.setVisibility(View.GONE);
+        direita.addView(barra, new LinearLayout.LayoutParams(ENCHE, JUSTO));
         raiz.addView(direita, new LinearLayout.LayoutParams(0, ENCHE, 1));
         setContentView(raiz);
     }
@@ -271,95 +316,8 @@ public class MainActivity extends Activity {
         return velho;
     }
 
-    /** Le os apps instalados em segundo plano. */
-    void carregarApps() {
-        fundo.execute(() -> {
-            PackageManager pm = getPackageManager();
-            Map<String, ApplicationInfo> ai = new HashMap<>();
-            Map<String, Intent> ii = new HashMap<>();
-            Map<String, String> nn = new HashMap<>();
-            Map<String, Drawable> ic = new HashMap<>();
-            Set<String> vr = new HashSet<>();
-            for (ApplicationInfo a : pm.getInstalledApplications(0)) {
-                if (a.packageName.equals(getPackageName())) continue;
-                Intent i = intencaoDe(pm, a.packageName);
-                if (i == null) continue;
-                ai.put(a.packageName, a);
-                ii.put(a.packageName, i);
-                String nome = a.loadLabel(pm).toString();
-                nn.put(a.packageName, nome);
-                ic.put(a.packageName, Icones.carregar(this, pm, a, nome));
-                if (ehVr(pm, a.packageName)) vr.add(a.packageName);
-            }
-            List<String> alfabetica = new ArrayList<>(ai.keySet());
-            alfabetica.sort(Comparator.comparing(p -> Organizacao.normalizar(nn.get(p))));
-            runOnUiThread(() -> {
-                infos.clear(); infos.putAll(ai);
-                intencoes.clear(); intencoes.putAll(ii);
-                nomes.clear(); nomes.putAll(nn);
-                nomes.putAll(org.nomes);
-                nomes.keySet().retainAll(ai.keySet());
-                icones.clear(); icones.putAll(ic);
-                boolean mudou = org.incorporar(alfabetica);
-                for (String p : alfabetica) {
-                    if (org.avaliados.contains(p)) continue;
-                    org.sugerir(p, sugestao(ai.get(p), vr.contains(p)));
-                    mudou = true;
-                }
-                vrs.clear(); vrs.addAll(vr);
-                if (mudou) armazenamento.salvar(org);
-                atualizar();
-            });
-        });
-    }
-
-    private final Set<String> vrs = new HashSet<>();
-
-    private boolean ehVr(PackageManager pm, String p) {
-        return pm.resolveActivity(new Intent(Intent.ACTION_MAIN)
-                .addCategory("com.oculus.intent.category.VR").setPackage(p), 0) != null;
-    }
-
-    @SuppressWarnings("deprecation")
-    private String sugestao(ApplicationInfo a, boolean vr) {
-        boolean jogo = a.category == ApplicationInfo.CATEGORY_GAME
-                || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
-        boolean midia = a.category == ApplicationInfo.CATEGORY_AUDIO
-                || a.category == ApplicationInfo.CATEGORY_VIDEO
-                || a.category == ApplicationInfo.CATEGORY_SOCIAL
-                || a.category == ApplicationInfo.CATEGORY_IMAGE;
-        // apps de sistema nao sao adivinhados pelo sinal de VR
-        return Classificador.sugerir(a.packageName, jogo, midia,
-                vr && (a.flags & ApplicationInfo.FLAG_SYSTEM) == 0);
-    }
-
-    /** Apps de VR antigos nao declaram a categoria LAUNCHER, por isso as alternativas. */
-    private Intent intencaoDe(PackageManager pm, String pacote) {
-        Intent i = pm.getLaunchIntentForPackage(pacote);
-        if (i != null) return i;
-        Intent vr = new Intent(Intent.ACTION_MAIN)
-                .addCategory("com.oculus.intent.category.VR").setPackage(pacote);
-        ResolveInfo r = pm.resolveActivity(vr, 0);
-        if (r == null) return null;
-        return vr.setClassName(pacote, r.activityInfo.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    }
-
-    private boolean sistema(String p) {
-        ApplicationInfo a = infos.get(p);
-        return a == null || (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-    }
-
-    Map<String, String> visiveis() {
-        Map<String, String> v = new HashMap<>(nomes);
-        if (!org.mostrarSistema) v.keySet().removeIf(p -> sistema(p)
-                && !Protegidos.SISTEMA_UTIL.contains(p)
-                && !org.favoritos.contains(p) && !org.categoriaDe.containsKey(p));
-        return v;
-    }
-
     private void atualizar() {
-        Map<String, String> visiveis = visiveis();
+        Map<String, String> visiveis = nucleo.visiveis();
         itens = org.listar(visiveis, categoria, busca, comEscondidos);
         botaoOrdem.setText("Ordem: " + ORDENS[org.ordenacao]);
         botaoOrganizar.setText(organizando ? "Concluir" : "Organizar");
@@ -376,7 +334,7 @@ public class MainActivity extends Activity {
 
     private void montarAbas() {
         abas.removeAllViews();
-        Map<String, String> v = visiveis();
+        Map<String, String> v = nucleo.visiveis();
         abas.addView(aba("Todos", null, org.listar(v, null, "", comEscondidos).size()), margem(-1, dp(48)));
         for (String c : org.categorias)
             abas.addView(aba(c, c, org.listar(v, c, "", comEscondidos).size()), margem(-1, dp(48)));
@@ -438,13 +396,8 @@ public class MainActivity extends Activity {
     }
 
     private void abrir(String p) {
-        Intent i = intencoes.get(p);
-        if (i == null) return;
         try {
-            startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            org.novos.remove(p);
-            org.recentes.put(p, System.currentTimeMillis());
-            armazenamento.salvar(org);
+            nucleo.abrir(p, this);
         } catch (Exception e) {
             alerta("Não abriu", String.valueOf(e.getMessage()));
         }
@@ -467,14 +420,14 @@ public class MainActivity extends Activity {
                 case 4:
                     pedirTexto("Renomear (vazio volta ao original)", nomes.get(p), nome -> {
                         if (nome.isEmpty()) org.nomes.remove(p); else org.nomes.put(p, nome);
-                        armazenamento.salvar(org);
-                        carregarApps();
+                        nucleo.salvar();
+                        nucleo.carregarApps();
                     });
                     break;
                 case 6: escolherIcone(p); break;
                 case 7:
                     Icones.arquivo(this, p).delete();
-                    carregarApps();
+                    nucleo.carregarApps();
                     break;
                 default:
                     if (esc) org.escondidos.remove(p); else org.escondidos.add(p);
@@ -508,64 +461,11 @@ public class MainActivity extends Activity {
                     if (b.size() > 8 * 1024 * 1024) throw new IOException("Imagem grande demais.");
                 }
                 Icones.salvar(this, p, b.toByteArray());
-                runOnUiThread(this::carregarApps);
+                runOnUiThread(nucleo::carregarApps);
             } catch (Exception e) {
                 runOnUiThread(() -> alerta("Não troquei o ícone", String.valueOf(e.getMessage())));
             }
         });
-    }
-
-    // Alteracoes pedidas pelo computador (chamadas na thread de interface).
-    void alterarApp(String p, Map<String, String> q) {
-        if (p == null || !nomes.containsKey(p)) throw new IllegalArgumentException("App não encontrado.");
-        String nome = q.get("nome"), cat = q.get("categoria");
-        if (nome != null) {
-            if (nome.trim().isEmpty()) org.nomes.remove(p);
-            else {
-                org.nomes.put(p, nome.trim());
-                nomes.put(p, nome.trim());
-            }
-        }
-        if (cat != null) {
-            if (cat.isEmpty()) org.categoriaDe.remove(p);
-            else if (org.categorias.contains(cat)) org.categoriaDe.put(p, cat);
-        }
-        if (q.containsKey("favorito")) marcar(org.favoritos, p, "1".equals(q.get("favorito")));
-        if (q.containsKey("escondido")) marcar(org.escondidos, p, "1".equals(q.get("escondido")));
-        salvarEAtualizar();
-        if (nome != null) carregarApps();
-    }
-
-    private static void marcar(Set<String> s, String p, boolean sim) {
-        if (sim) s.add(p); else s.remove(p);
-    }
-
-    void moverPeloPc(String p, String destino) {
-        org.mover(p, destino);
-        org.ordenacao = Organizacao.MANUAL;
-        salvarEAtualizar();
-    }
-
-    void abrirPeloPc(String p) {
-        if (!nomes.containsKey(p)) throw new IllegalArgumentException("App não encontrado.");
-        abrir(p);
-    }
-
-    /** Chamado fora da thread de interface. */
-    String fecharPeloPc(String p) throws Exception {
-        if (p == null || !infos.containsKey(p)) throw new IOException("App não encontrado.");
-        if (!Protegidos.podeFechar(p, sistema(p), getPackageName()))
-            throw new IOException("App do sistema: o launcher não fecha.");
-        Adb adb = Adb.get(this);
-        if (!adb.garantirConexao()) throw new IOException("Ligue a Conexão do Quest para fechar apps.");
-        String r = adb.shell("am force-stop " + p + " 2>&1; sleep 1; echo \"PID=[$(pidof " + p + ")]\"");
-        if (!r.contains("PID=[]")) throw new IOException("Não consegui confirmar que fechou: " + r.trim());
-        return "O app não está em execução.";
-    }
-
-    void criarCategoriaPeloPc(String nome) {
-        org.criarCategoria(nome);
-        salvarEAtualizar();
     }
 
     private static List<String> enderecos() {
@@ -581,90 +481,40 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private final Aparelhos aparelhos = new Aparelhos();
-
-    private SharedPreferences prefs() { return getSharedPreferences("pc", MODE_PRIVATE); }
-
-    private void carregarAparelhos() {
-        for (Map.Entry<String, ?> e : getSharedPreferences("aparelhos", MODE_PRIVATE).getAll().entrySet())
-            aparelhos.restaurar(e.getKey(), String.valueOf(e.getValue()));
-    }
-
-    private void salvarAparelhos() {
-        SharedPreferences.Editor e = getSharedPreferences("aparelhos", MODE_PRIVATE).edit().clear();
-        for (Aparelhos.Aparelho a : aparelhos.todos()) if (a.lembrar) e.putString(a.id, a.nome);
-        e.apply();
-    }
-
-    private boolean ligarServidor() {
-        if (servidor != null) return true;
-        try {
-            ByteArrayOutputStream pagina = new ByteArrayOutputStream();
-            try (InputStream in = getAssets().open("pc.html")) {
-                byte[] b = new byte[8192];
-                int n;
-                while ((n = in.read(b)) != -1) pagina.write(b, 0, n);
-            }
-            ServidorPc novo = new ServidorPc(aparelhos, pagina.toByteArray(), new PainelPc(this),
-                    p -> runOnUiThread(() -> perguntarAparelho(p)));
-            novo.ligar(8080);
-            novo.anunciar(8081);
-            servidor = novo;
-            return true;
-        } catch (IOException e) {
-            alerta("Não consegui ligar a conexão com o PC", String.valueOf(e.getMessage()));
-            return false;
-        }
-    }
-
-    private void perguntarAparelho(Aparelhos.Pedido p) {
-        if (isFinishing()) return;
+    void perguntarAparelho(Aparelhos.Pedido p) {
+        if (isFinishing() || (pergunta != null && pergunta.isShowing())) return;
         CheckBox sempre = new CheckBox(this);
         sempre.setText("Sempre permitir este computador");
         sempre.setChecked(true);
-        new AlertDialog.Builder(this).setTitle("Permitir este computador?")
+        pergunta = new AlertDialog.Builder(this).setTitle("Permitir este computador?")
                 .setMessage(p.nome + " · " + p.ip + "\n\nCódigo: " + p.codigo
                         + "\nConfira se é o mesmo da tela do PC.\n\nEle poderá ver, apagar e instalar arquivos.")
                 .setView(sempre).setCancelable(false)
-                .setPositiveButton("Permitir", (d, i) -> {
-                    aparelhos.responder(p, true, sempre.isChecked());
-                    salvarAparelhos();
-                    // computador lembrado: a conexao liga junto com o launcher
-                    if (sempre.isChecked()) prefs().edit().putBoolean("sempreLigado", true).apply();
-                })
-                .setNegativeButton("Recusar", (d, i) -> aparelhos.responder(p, false, false)).show();
+                .setPositiveButton("Permitir", (d, i) -> nucleo.responder(p, true, sempre.isChecked()))
+                .setNegativeButton("Recusar", (d, i) -> nucleo.responder(p, false, false)).show();
     }
 
     private void telaPc() {
-        if (!ligarServidor()) return;
+        ServicoPc.ligar(this);
         List<String> ip = enderecos();
-        String texto = (ip.isEmpty() ? "O Quest não está em nenhuma rede Wi-Fi.\nCom cabo ainda funciona."
-                : "No navegador do PC (mesma rede):\n\n" + TextUtils.join("\n", ip))
-                + "\n\nOu rode o programa \"Abrir Quest\" no PC, que acha o Quest sozinho."
-                + "\nDeixe o launcher aberto. Use só em uma rede sua.";
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Computador")
+        String texto = "Abra o programa Meu Quest no PC. Ele acha o Quest sozinho, por cabo ou Wi-Fi."
+                + (ip.isEmpty() ? "" : "\n\nPelo navegador: " + TextUtils.join("  ", ip))
+                + "\n\nA conexão fica ligada em segundo plano enquanto o Quest estiver acordado.";
+        new AlertDialog.Builder(this).setTitle("Computador")
                 .setMessage(texto).setPositiveButton("OK", null)
                 .setNeutralButton("Computadores permitidos", (x, i) -> listarAparelhos())
-                .setNegativeButton("Desligar", (x, i) -> {
-                    prefs().edit().putBoolean("sempreLigado", false).apply();
-                    servidor.desligar();
-                    servidor = null;
-                });
-        d.show();
+                .setNegativeButton("Desligar", (x, i) -> ServicoPc.desligar(this)).show();
     }
 
     private void listarAparelhos() {
-        List<Aparelhos.Aparelho> todos = aparelhos.todos();
+        List<Aparelhos.Aparelho> todos = nucleo.aparelhos.todos();
         if (todos.isEmpty()) { alerta("Computadores permitidos", "Nenhum ainda."); return; }
         String[] nomesPc = new String[todos.size()];
         for (int i = 0; i < nomesPc.length; i++)
             nomesPc[i] = todos.get(i).nome + (todos.get(i).lembrar ? "" : " · só agora");
         new AlertDialog.Builder(this).setTitle("Toque para remover")
                 .setItems(nomesPc, (d, i) -> confirmar("Remover " + nomesPc[i] + "?",
-                        "Ele vai precisar pedir permissão de novo.", () -> {
-                            aparelhos.remover(todos.get(i).id);
-                            salvarAparelhos();
-                        }))
+                        "Ele vai precisar pedir permissão de novo.", () -> nucleo.remover(todos.get(i).id)))
                 .setNegativeButton("Fechar", null).show();
     }
 
@@ -682,7 +532,7 @@ public class MainActivity extends Activity {
     }
 
     private void pedirFechar(String p) {
-        if (!Protegidos.podeFechar(p, sistema(p), getPackageName())) {
+        if (!Protegidos.podeFechar(p, nucleo.sistema(p), getPackageName())) {
             alerta("Protegido", "Este é um app do sistema. O launcher não fecha ele.");
             return;
         }
@@ -820,8 +670,7 @@ public class MainActivity extends Activity {
     }
 
     private void salvarEAtualizar() {
-        armazenamento.salvar(org);
-        atualizar();
+        nucleo.salvar();
     }
 
     private interface Texto { void usar(String s); }

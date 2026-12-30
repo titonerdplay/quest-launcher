@@ -27,9 +27,7 @@ jobs:
       - name: Publicar APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk QuestLauncher.apk
-          cp "pc/Abrir Quest (Wi-Fi).bat" Abrir.Quest.Wi-Fi.bat
-          cp "pc/Abrir Quest (cabo USB).bat" Abrir.Quest.cabo.USB.bat
-          gh release create "v0.1.${GITHUB_RUN_NUMBER}" QuestLauncher.apk Abrir.Quest.Wi-Fi.bat Abrir.Quest.cabo.USB.bat --target "$GITHUB_SHA" \
+          gh release create "v0.1.${GITHUB_RUN_NUMBER}" QuestLauncher.apk --target "$GITHUB_SHA" \
             --title "Meu Launcher 0.1.${GITHUB_RUN_NUMBER}" --notes "Baixe o QuestLauncher.apk no navegador do Quest."
         env: { GH_TOKEN: '${{ github.token }}' }
       - name: Guardar o log da compilacao
@@ -40,3 +38,36 @@ jobs:
           cd /tmp/log && git init -q -b ci-log && git add . 
           git -c user.name=ci -c user.email=ci@localhost commit -qm log
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-log
+
+  pc:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Compilar o programa de Windows
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            pip install pywebview pyinstaller
+            python pc/meu_quest.py --teste
+            pyinstaller --onefile --windowed --name MeuQuest pc/meu_quest.py
+          } 2>&1 | tee pc.log
+      - name: Conferir e publicar
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/MeuQuest.exe -ArgumentList '--teste' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "o exe falhou com $($p.ExitCode)" }
+          gh release upload "v0.1.$env:GITHUB_RUN_NUMBER" dist/MeuQuest.exe
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Guardar o log
+        if: always()
+        shell: bash
+        run: |
+          mkdir logpc && cp pc.log logpc/ 2>/dev/null || true
+          echo "status=${{ job.status }} commit=$GITHUB_SHA" > logpc/status.txt
+          cd logpc && git init -q -b ci-log-pc && git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm log
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-log-pc

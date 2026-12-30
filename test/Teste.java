@@ -91,7 +91,7 @@ public class Teste {
         Aparelhos ap = new Aparelhos();
         java.util.List<Aparelhos.Pedido> pedidos = new java.util.ArrayList<>();
         ServidorPc srv = new ServidorPc(ap, "<h1>oi</h1>".getBytes(), (m, c, q, in, n) ->
-                ServidorPc.Resposta.texto(200, m + " " + c + " " + q.get("p") + " " + in.readAllBytes().length),
+                c.equals("/api/recusa") ? ServidorPc.Resposta.texto(403, "Sem permissão") : ServidorPc.Resposta.texto(200, m + " " + c + " " + q.get("p") + " " + in.readAllBytes().length),
                 pedidos::add);
         srv.ligar(18099);
         igual("200 <h1>oi</h1>", pedir("GET", "/", null, null), "pagina");
@@ -102,6 +102,8 @@ public class Teste {
         igual(true, pedir("POST", "/api/pedir?nome=outro", null, "").startsWith("429"), "um pedido por vez");
         ap.responder(pedidos.get(0), true, true);
         igual("200 POST /api/x a b 5", pedir("POST", "/api/x?p=a%20b", chave, "12345"), "autorizado");
+        igual(true, pedir("POST", "/api/recusa", chave, "x".repeat(20_000_000)).startsWith("403 Sem"),
+                "recusa de envio grande chega ao navegador");
         ap.remover(ap.todos().get(0).id);
         igual(true, pedir("GET", "/api/x", chave, null).startsWith("403"), "removido perde o acesso");
         pedir("POST", "/api/pedir", null, "");

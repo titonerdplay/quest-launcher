@@ -1,187 +1,262 @@
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meu Quest</title>
+<title>Meu Launcher</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font:15px system-ui,sans-serif;background:#0b0e14;color:#e8eef7}
-button,input,select,a.b{font:inherit;color:inherit;background:#1a2130;border:1px solid #2c3750;border-radius:10px;padding:8px 13px}
-button,a.b{cursor:pointer;text-decoration:none}button:hover,a.b:hover{border-color:#4fc3f7}
-button.on{background:#4fc3f7;color:#0b0e14;border-color:#4fc3f7}
+body{margin:0;font:15px Roboto,"Segoe UI",system-ui,sans-serif;background:#0b0e14;color:#e8eef7;user-select:none;overflow:hidden}
+button,input,a.b{font:inherit;color:inherit;background:#1a2130;border:0;border-radius:22px;padding:11px 18px;text-decoration:none}
+button,a.b{cursor:pointer}button:hover,a.b:hover{background:#2a3650}
+button.on,button.on:hover{background:#4fc3f7;color:#0b0e14}
 [hidden]{display:none!important}
-#entrar{max-width:460px;margin:14vh auto;text-align:center;background:#121722;padding:34px;border-radius:18px}
-#codigo{font-size:44px;letter-spacing:8px;color:#ffca28;margin:8px}
-#tudo{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
-nav{background:#121722;padding:18px 12px;display:flex;flex-direction:column;gap:8px}
-nav h1{font-size:19px;color:#4fc3f7;margin:0 8px 12px}
-nav button{text-align:left}
-nav small{margin:14px 8px 0;color:#8a97ad}
-main{padding:22px 28px;min-width:0}
-h2{margin:0 0 4px}small,.dica{color:#8a97ad}
-.barra{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
-.app{display:flex;gap:10px;align-items:center;background:#1a2130;border-radius:14px;padding:8px 12px;margin-bottom:8px;flex-wrap:wrap}
-.app img{width:52px;height:52px;border-radius:12px;cursor:pointer}
-.app input.n{flex:1;min-width:150px}
-.arq{display:flex;gap:12px;align-items:center;padding:8px;border-bottom:1px solid #222b3d}
-.arq:hover{background:#141b28}.arq .nome{flex:1;overflow-wrap:anywhere}.arq .p{cursor:pointer;color:#4fc3f7}
-.solta{border:2px dashed #2c3750;border-radius:14px;padding:28px;text-align:center}
-.solta.em{border-color:#4fc3f7;background:#122033}
-#msg{position:fixed;right:18px;bottom:18px;max-width:420px;background:#24405c;padding:12px 16px;border-radius:12px;white-space:pre-wrap}
-#msg:empty{display:none}
+#entrar{max-width:440px;margin:16vh auto;text-align:center;background:#121722;padding:34px;border-radius:18px}
+#codigo{font-size:44px;letter-spacing:8px;color:#ffca28}
+#tudo{display:grid;grid-template-columns:210px 1fr;height:100vh}
+nav{background:#121722;padding:14px 10px;display:flex;flex-direction:column;gap:8px;min-height:0}
+nav h1{font-size:20px;color:#4fc3f7;margin:0 8px 6px}
+#cats{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px}
+nav button{flex:none;text-align:left}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topo{display:flex;gap:8px;padding:10px 14px;align-items:center;flex-wrap:wrap}
+#filtro{flex:1;min-width:140px;outline:0}
+.rolagem{overflow:auto;flex:1;padding:6px 14px 20px}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.cartao{position:relative;background:#1a2130;border-radius:18px;padding:20px 8px 10px;text-align:center;cursor:pointer}
+.cartao:hover{background:#2a3650}.cartao.escondido{opacity:.45}
+.cartao img{width:88px;height:88px;border-radius:18px;pointer-events:none}
+.cartao .n{height:38px;overflow:hidden;line-height:19px;overflow-wrap:anywhere}
+.cartao .m{position:absolute;top:7px;left:10px;color:#ffca28;font-size:13px}
+.cartao .mais{position:absolute;top:2px;right:2px;background:none;padding:4px 12px;font-size:20px}
+.arq{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:14px}
+.arq:hover{background:#1a2130}.arq .nome{flex:1;overflow-wrap:anywhere;cursor:pointer}
+small{color:#8a97ad}
+.em{outline:2px dashed #4fc3f7;outline-offset:-4px}
+#menu{position:fixed;background:#1f2838;border-radius:14px;padding:6px;box-shadow:0 8px 30px #000a;display:flex;flex-direction:column;z-index:2;max-height:90vh;overflow:auto}
+#menu b{padding:8px 14px;color:#4fc3f7}#menu button{text-align:left;background:none;border-radius:8px;padding:8px 14px}#menu button:hover{background:#2a3650}
+#barra{background:#4fc3f7;color:#0b0e14;padding:7px 14px;white-space:pre-wrap}
+#barra:empty{display:none}
+#solta{margin:20px 0;border:2px dashed #2c3750;border-radius:18px;padding:40px;text-align:center}
 </style>
 
 <div id="entrar">
   <h2>Conectar ao Quest</h2>
-  <p class="dica">Deixe o launcher aberto no Quest, clique abaixo e aceite o pedido lá.</p>
+  <p><small>Clique abaixo e toque em <b>Permitir</b> no launcher do Quest.</small></p>
   <p><input id="nomePc" value="Meu PC" maxlength="40"></p>
   <p><button id="conectar" class="on">Conectar</button></p>
-  <div id="espera" hidden><div id="codigo"></div><p>Confira o código e toque em <b>Permitir</b> no Quest.</p></div>
+  <div id="espera" hidden><div id="codigo"></div><p>Confira o código no Quest.</p></div>
 </div>
 
 <div id="tudo" hidden>
-<nav><h1>Meu Quest</h1>
-  <button id="bApps">🎮 Apps</button>
+<nav><h1>Meu Launcher</h1>
+  <div id="cats"></div>
   <button id="bArq">📁 Arquivos</button>
   <button id="bApk">📦 Instalar APK</button>
-  <small>Atalhos</small>
-  <span id="atalhos" style="display:contents"></span>
+  <button id="bPerm" hidden>🔓 Liberar permissões</button>
 </nav>
 <main>
-<section id="apps">
-  <h2>Apps</h2><div class="dica">Arraste para ordenar. Clique no ícone para trocar a imagem. ★ fixa no topo.</div>
-  <div class="barra"><input id="filtro" placeholder="Buscar"><button id="nova">+ Categoria</button></div>
-  <div id="lista"></div>
-</section>
-<section id="arq" hidden>
-  <h2 id="caminho">Arquivos</h2><small id="livre"></small>
-  <div class="barra"><button id="sobe">⬆ Voltar</button><button id="novaPasta">+ Nova pasta</button>
-    <button id="escolher">⬆ Enviar arquivos</button><button id="colar" hidden></button><button id="soltar" hidden>Cancelar</button></div>
-  <div id="arquivos" class="solta" style="padding:6px;text-align:left"></div>
-  <p class="dica">Arraste arquivos do PC para a lista para enviar.</p>
-  <input type="file" id="envio" multiple hidden>
-</section>
-<section id="apk" hidden>
-  <h2>Instalar APK</h2><div class="dica">O arquivo vai para Downloads e é instalado. Sem a Conexão do Quest ligada, confirme a instalação lá.</div>
-  <p></p><div id="soltaApk" class="solta">Arraste o .apk aqui<br><br><input type="file" id="arqApk" accept=".apk"></div>
-</section>
+  <section id="apps" style="display:contents">
+    <div class="topo"><input id="filtro" placeholder="Buscar…"><button id="ordem"></button><button id="ver">Ver escondidos</button></div>
+    <div class="rolagem"><div id="grade"></div></div>
+  </section>
+  <section id="arq" hidden style="display:contents">
+    <div class="topo"><button id="sobe">⬆ Voltar</button><b id="caminho" style="flex:1"></b><small id="livre"></small>
+      <button id="colar" hidden></button><button id="soltar" hidden>Cancelar</button>
+      <button id="novaPasta">+ Nova pasta</button><button id="escolher">Enviar arquivos</button></div>
+    <div class="topo" id="atalhos"></div>
+    <div class="rolagem" id="arquivos"></div>
+    <input type="file" id="envio" multiple hidden>
+  </section>
+  <section id="apk" hidden style="display:contents">
+    <div class="rolagem"><h2>Instalar APK no Quest</h2><div id="solta">Arraste o .apk para cá<br><br><input type="file" id="arqApk" accept=".apk"></div></div>
+  </section>
+  <div id="barra"></div>
+</main>
+</div>
+<div id="menu" hidden></div>
 <input type="file" id="imagem" accept="image/*" hidden>
-</main></div>
-<div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
-let chave='';try{chave=localStorage.getItem('chave')||''}catch(e){}
-let dados={apps:[],categorias:[]},dir='Download',alvo,arrastado,area,versao=0,relogio;
-function msg(t,fica){$('msg').textContent=t||'';clearTimeout(relogio);if(t&&!fica)relogio=setTimeout(()=>$('msg').textContent='',6000)}
+let chave=new URLSearchParams(location.hash.slice(1)).get('k')||'';
+try{chave=chave||localStorage.getItem('chave')||''}catch(e){}
+let dados={apps:[],categorias:[]},tela='apps',categoria=null,verEscondidos=false,dir='Download',alvo,arrastado,area,versao,relogio,icones=0;
+const programa=()=>window.pywebview&&window.pywebview.api;
+function msg(t,fica){$('barra').textContent=t||'';clearTimeout(relogio);if(t&&!fica)relogio=setTimeout(()=>$('barra').textContent='',7000)}
 const url=(c,q={})=>c+'?'+new URLSearchParams(q);
 async function api(c,q,op={}){
   let r;
-  try{r=await fetch(url(c,q),{...op,headers:{'X-Chave':chave}})}catch(e){msg('Sem resposta do Quest. O launcher está aberto?');throw e}
+  try{r=await fetch(url(c,q),{...op,headers:{'X-Chave':chave}})}catch(e){msg('Sem resposta do Quest. Ele está ligado e acordado?');throw e}
   if(!r.ok){const t=await r.text();if(r.status===403&&t.includes('autorizado'))sair();msg(t);throw new Error(t)}
   return r;
 }
 const post=async(c,q,body)=>(await api(c,q,{method:'POST',body})).text();
 function el(tipo,props={},...filhos){const e=Object.assign(document.createElement(tipo),props);e.append(...filhos);return e}
-function sair(){$('tudo').hidden=true;$('entrar').hidden=false}
-function entrou(){$('entrar').hidden=true;$('tudo').hidden=false;aba('apps')}
+const botao=(t,fn,c='')=>el('button',{textContent:t,onclick:fn,className:c});
+function sair(){$('tudo').hidden=true;$('entrar').hidden=false;$('menu').hidden=true}
+function entrou(){
+  $('entrar').hidden=true;$('tudo').hidden=false;
+  try{localStorage.setItem('chave',chave)}catch(e){}
+  if(programa()){programa().salvar(chave);$('bPerm').hidden=false}
+  mostrar('apps');carregar();
+}
+window.addEventListener('pywebviewready',()=>{if(!$('tudo').hidden){programa().salvar(chave);$('bPerm').hidden=false}});
 $('conectar').onclick=async()=>{
   const[codigo,nova]=(await post('/api/pedir',{nome:$('nomePc').value})).split(' ');
   chave=nova;$('codigo').textContent=codigo;$('espera').hidden=false;
   for(let i=0;i<60;i++){
     await new Promise(r=>setTimeout(r,1000));
     const s=await(await api('/api/situacao')).text();
-    if(s==='ok'){try{localStorage.setItem('chave',chave)}catch(e){}$('espera').hidden=true;entrou();return}
+    if(s==='ok'){$('espera').hidden=true;return entrou()}
     if(s==='negado')break;
   }
-  $('espera').hidden=true;msg('O Quest não autorizou.');
+  $('espera').hidden=true;alert('O Quest não autorizou.');
 };
 
-async function carregar(){dados=await(await api('/api/estado')).json();desenhar()}
-async function mudar(p,campo,valor){await post('/api/app',{p,[campo]:valor});await carregar()}
-function desenhar(){
-  const f=$('filtro').value.toLowerCase();
-  $('lista').replaceChildren(...dados.apps.filter(a=>a.nome.toLowerCase().includes(f)).map(a=>{
-    const img=el('img',{src:url('/api/icone',{p:a.p,chave,v:versao}),title:'Trocar ícone',onclick:()=>{alvo=a.p;$('imagem').click()}});
-    const nome=el('input',{className:'n',value:a.nome,title:a.p,onchange:()=>mudar(a.p,'nome',nome.value)});
-    const cat=el('select',{onchange:()=>mudar(a.p,'categoria',cat.value)},el('option',{value:'',textContent:'Sem categoria'}),
-      ...dados.categorias.map(c=>el('option',{value:c,textContent:c})));
-    cat.value=a.categoria;
-    const b=(t,fn,titulo='')=>el('button',{textContent:t,title:titulo,onclick:fn});
-    const fav=b('★',()=>mudar(a.p,'favorito',a.favorito?0:1),'Favorito');fav.className=a.favorito?'on':'';
-    const linha=el('div',{className:'app',draggable:true},img,nome,cat,fav,
-      b('▶ Abrir',async()=>msg(await post('/api/abrir',{p:a.p}))),
-      b('✕ Fechar',async()=>{if(confirm('Fechar '+a.nome+' no Quest?'))msg(await post('/api/fechar',{p:a.p}))}),
-      b(a.escondido?'Mostrar':'Esconder',()=>mudar(a.p,'escondido',a.escondido?0:1)),
-      b('↺',async()=>{await post('/api/icone/remover',{p:a.p});recarregarIcones()},'Voltar ao ícone original'));
-    linha.ondragstart=()=>arrastado=a.p;
-    linha.ondragover=e=>e.preventDefault();
-    linha.ondrop=async e=>{e.preventDefault();if(arrastado&&arrastado!==a.p){await post('/api/mover',{p:arrastado,destino:a.p});carregar()}arrastado=null};
-    return linha;
-  }));
+async function carregar(){
+  dados=await(await api('/api/estado')).json();versao=String(dados.versao);
+  if(categoria!==null&&!dados.categorias.includes(categoria))categoria=null;
+  desenhar();
 }
-function recarregarIcones(){setTimeout(()=>{versao++;carregar()},1500)}
-$('imagem').onchange=async e=>{const f=e.target.files[0];if(!f)return;await post('/api/icone',{p:alvo},f);e.target.value='';msg('Ícone aplicado.');recarregarIcones()};
+// espelho ao vivo: pergunta so um numero e recarrega quando ele muda
+async function vigiar(){
+  if(!$('tudo').hidden&&!document.hidden){
+    try{const v=await(await fetch('/api/versao',{headers:{'X-Chave':chave}})).text();if(v!==versao&&!arrastado)await carregar()}catch(e){}
+  }
+  setTimeout(vigiar,1500);
+}
+async function fazer(c,q,body){const r=await post(c,q,body);await carregar();return r}
+const mudar=(p,campo,valor)=>fazer('/api/app',{p,[campo]:valor});
+function visiveis(){return dados.apps.filter(a=>verEscondidos||!a.escondido)}
+function desenhar(){
+  const todos=visiveis();
+  const aba=(t,valor,n)=>{const b=botao(t+'  ·  '+n,()=>{categoria=valor;mostrar('apps');desenhar()},tela==='apps'&&categoria===valor?'on':'');
+    if(valor!==null)b.oncontextmenu=e=>{e.preventDefault();abrirMenu(e,valor,[
+      ['Renomear',()=>{const nome=prompt('Novo nome',valor);if(nome){categoria=nome;fazer('/api/categoria',{antiga:valor,nome})}}],
+      ['Apagar (os apps continuam)',()=>{if(confirm('Apagar a categoria '+valor+'?'))fazer('/api/categoria',{antiga:valor,nome:''})}]])};
+    return b};
+  $('cats').replaceChildren(aba('Todos',null,todos.length),...dados.categorias.map(c=>aba(c,c,todos.filter(a=>a.categoria===c).length)),
+    botao('+ Categoria',()=>{const nome=prompt('Nome da categoria');if(nome)fazer('/api/categoria',{nome})}));
+  $('ordem').textContent='Ordem: '+['Minha ordem','A–Z','Recentes'][dados.ordem||0];
+  const f=$('filtro').value.toLowerCase();
+  $('grade').replaceChildren(...todos.filter(a=>(categoria===null||a.categoria===categoria)&&a.nome.toLowerCase().includes(f)).map(cartao));
+}
+function cartao(a){
+  const mais=botao('⋮',e=>{e.stopPropagation();menuApp(e,a)},'mais');
+  const c=el('div',{className:'cartao'+(a.escondido?' escondido':''),draggable:true,title:'Clique para abrir no Quest'},
+    el('div',{className:'m',textContent:(a.favorito?'★ ':'')+(a.novo?'NOVO':'')}),mais,
+    el('img',{src:url('/api/icone',{p:a.p,chave,v:dados.versao+'.'+icones})}),el('div',{className:'n',textContent:a.nome}));
+  c.onclick=async()=>msg(await post('/api/abrir',{p:a.p}));
+  c.oncontextmenu=e=>{e.preventDefault();menuApp(e,a)};
+  c.ondragstart=()=>arrastado=a.p;c.ondragend=()=>arrastado=null;
+  c.ondragover=e=>{e.preventDefault();c.classList.add('em')};c.ondragleave=()=>c.classList.remove('em');
+  c.ondrop=async e=>{
+    e.preventDefault();e.stopPropagation();c.classList.remove('em');
+    const imagem=e.dataTransfer.files[0];
+    if(imagem&&imagem.type.startsWith('image/'))return trocarIcone(a.p,imagem);
+    const de=arrastado;arrastado=null;
+    if(de&&de!==a.p)await fazer('/api/mover',{p:de,destino:a.p});
+  };
+  return c;
+}
+function abrirMenu(e,titulo,itens){
+  const m=$('menu');
+  m.replaceChildren(el('b',{textContent:titulo}),...itens.map(([t,fn])=>botao(t,ev=>{ev.stopPropagation();m.hidden=true;fn()})));
+  m.hidden=false;
+  m.style.left=Math.max(0,Math.min(e.clientX,innerWidth-m.offsetWidth-8))+'px';
+  m.style.top=Math.max(0,Math.min(e.clientY,innerHeight-m.offsetHeight-8))+'px';
+  e.stopPropagation();
+}
+function menuApp(e,a){
+  const x=e.clientX,y=e.clientY;
+  abrirMenu(e,a.nome,[
+    ['Abrir no Quest',async()=>msg(await post('/api/abrir',{p:a.p}))],
+    ['Fechar aplicativo',async()=>{if(confirm('Fechar '+a.nome+' no Quest?'))msg(await post('/api/fechar',{p:a.p}))}],
+    [a.favorito?'Tirar dos favoritos':'Favoritar',()=>mudar(a.p,'favorito',a.favorito?0:1)],
+    ['Categoria…',()=>abrirMenu({clientX:x,clientY:y,stopPropagation(){}},'Categoria',
+      [['Nenhuma',()=>mudar(a.p,'categoria','')],...dados.categorias.map(c=>[c,()=>mudar(a.p,'categoria',c)])])],
+    ['Renomear',()=>{const n=prompt('Renomear (vazio volta ao original)',a.nome);if(n!==null)mudar(a.p,'nome',n)}],
+    [a.escondido?'Mostrar de novo':'Esconder',()=>mudar(a.p,'escondido',a.escondido?0:1)],
+    ['Trocar ícone',()=>{alvo=a.p;$('imagem').click()}],
+    ['Voltar ícone original',async()=>{await post('/api/icone/remover',{p:a.p});icones++;setTimeout(carregar,1500)}]]);
+}
+document.addEventListener('click',()=>$('menu').hidden=true);
+async function trocarIcone(p,f){await post('/api/icone',{p},f);icones++;msg('Ícone aplicado.');setTimeout(carregar,1500)}
+$('imagem').onchange=e=>{const f=e.target.files[0];if(f)trocarIcone(alvo,f);e.target.value=''};
+$('filtro').oninput=desenhar;
+$('ordem').onclick=()=>fazer('/api/ordem');
+$('ver').onclick=()=>{verEscondidos=!verEscondidos;$('ver').className=verEscondidos?'on':'';desenhar()};
 
 const junta=n=>dir?dir+'/'+n:n;
 async function listar(){
   $('caminho').textContent=dir||'Início';
-  $('arquivos').replaceChildren();
-  const r=await(await api('/api/arquivo/listar',{c:dir})).json();
+  $('arquivos').replaceChildren(el('small',{textContent:'Carregando…'}));
+  let r;
+  try{r=await(await api('/api/arquivo/listar',{c:dir})).json()}catch(e){$('arquivos').replaceChildren(el('small',{textContent:e.message}));return}
   $('livre').textContent=(r.livre/1073741824).toFixed(1)+' GB livres';
   $('arquivos').replaceChildren(...r.itens.map(x=>{
-    const c=junta(x.nome),b=(t,fn)=>el('button',{textContent:t,onclick:fn});
-    const nome=el('span',{className:'nome'+(x.pasta?' p':''),textContent:(x.pasta?'📁 ':x.nome.toLowerCase().endsWith('.apk')?'📦 ':'📄 ')+x.nome});
-    if(x.pasta)nome.onclick=()=>ir(c);
-    const linha=el('div',{className:'arq'},nome,el('small',{textContent:x.pasta?'':(x.tamanho/1048576).toFixed(1)+' MB'}));
-    if(!x.pasta)linha.append(el('a',{className:'b',textContent:'Baixar',href:url('/api/arquivo/baixar',{c,chave})}));
-    if(x.nome.toLowerCase().endsWith('.apk'))linha.append(b('Instalar',()=>instalar(c)));
-    linha.append(
-      b('Copiar',()=>guardar(c,x.nome,0)),b('Mover',()=>guardar(c,x.nome,1)),
-      b('Renomear',async()=>{const n=prompt('Novo nome',x.nome);if(n){await post('/api/arquivo/renomear',{c,nome:n});listar()}}),
-      b('Apagar',async()=>{if(confirm('Apagar "'+x.nome+'" do Quest? Não dá para recuperar.')){await post('/api/arquivo/apagar',{c});listar()}}));
+    const c=junta(x.nome),apk=x.nome.toLowerCase().endsWith('.apk');
+    const nome=el('span',{className:'nome',textContent:(x.pasta?'📁 ':apk?'📦 ':'📄 ')+x.nome,onclick:e=>x.pasta?ir(c):menuArquivo(e,c,x)});
+    const linha=el('div',{className:'arq'},nome,el('small',{textContent:x.pasta?'':(x.tamanho/1048576).toFixed(1)+' MB'}),botao('⋮',e=>menuArquivo(e,c,x)));
+    linha.oncontextmenu=e=>{e.preventDefault();menuArquivo(e,c,x)};
     return linha;
   }));
-  if(!r.itens.length)$('arquivos').append(el('p',{className:'dica',textContent:'Pasta vazia.'}));
+  if(!r.itens.length)$('arquivos').append(el('small',{textContent:'Pasta vazia.'}));
 }
-function ir(d){dir=d;aba('arq')}
-function guardar(c,nome,mover){area={c,nome,mover};$('colar').textContent=(mover?'Mover "':'Colar "')+nome+'" aqui';$('colar').hidden=$('soltar').hidden=false;msg('Abra a pasta de destino.')}
+function menuArquivo(e,c,x){
+  const itens=[];
+  if(!x.pasta)itens.push(['Baixar para o PC',()=>{const a=el('a',{href:url('/api/arquivo/baixar',{c,chave}),download:x.nome});document.body.append(a);a.click();a.remove()}]);
+  if(x.nome.toLowerCase().endsWith('.apk'))itens.push(['Instalar no Quest',async()=>{msg('Instalando…',true);msg(await post('/api/arquivo/instalar',{c}))}]);
+  itens.push(['Copiar',()=>guardar(c,x.nome,0)],['Mover',()=>guardar(c,x.nome,1)],
+    ['Renomear',async()=>{const n=prompt('Novo nome',x.nome);if(n){await post('/api/arquivo/renomear',{c,nome:n});listar()}}],
+    ['Apagar',async()=>{if(confirm('Apagar "'+x.nome+'" do Quest? Não dá para recuperar.')){await post('/api/arquivo/apagar',{c});listar()}}]);
+  abrirMenu(e,x.nome,itens);
+}
+function ir(d){dir=d;listar()}
+function guardar(c,nome,mover){area={c,mover};$('colar').textContent=(mover?'Mover "':'Colar "')+nome+'" aqui';$('colar').hidden=$('soltar').hidden=false;msg('Abra a pasta de destino.')}
 function limparArea(){area=null;$('colar').hidden=$('soltar').hidden=true}
 $('soltar').onclick=limparArea;
 $('colar').onclick=async()=>{msg('Trabalhando…',true);await post('/api/arquivo/transferir',{c:area.c,para:dir,mover:area.mover});limparArea();msg('Pronto.');listar()};
-function subirArquivo(pasta,f){
+$('sobe').onclick=()=>ir(dir.split('/').slice(0,-1).join('/'));
+$('novaPasta').onclick=async()=>{const n=prompt('Nome da pasta');if(n){await post('/api/arquivo/pasta',{c:dir,nome:n});listar()}};
+for(const[n,c]of[['Início',''],['Downloads','Download'],['Vídeos do Quest','Oculus/VideoShots'],['Fotos do Quest','Oculus/Screenshots'],['Imagens','Pictures'],['Filmes','Movies'],['Músicas','Music']])
+  $('atalhos').append(botao(n,()=>ir(c)));
+
+function subirArquivo(caminho,q,f){
   return new Promise((ok,erro)=>{
-    const x=new XMLHttpRequest();
-    x.open('POST',url('/api/arquivo/enviar',{dir:pasta,nome:f.name}));
+    const x=new XMLHttpRequest(),falhou=t=>{msg(t);erro(new Error(t))};
+    x.open('POST',url(caminho,{...q,nome:f.name}));
     x.setRequestHeader('X-Chave',chave);
     x.upload.onprogress=e=>msg('Enviando '+f.name+': '+Math.round(100*e.loaded/e.total)+'%',true);
-    x.onload=()=>x.status===200?ok(x.responseText):(msg(x.responseText),erro());
-    x.onerror=()=>{msg('O envio falhou.');erro()};
+    x.onload=()=>x.status===200?ok(x.responseText):falhou('Não enviou '+f.name+': '+x.responseText);
+    x.onerror=()=>falhou('O envio de '+f.name+' falhou: a conexão caiu.');
     x.send(f);
   });
 }
-async function enviar(files){const onde=dir;for(const f of files)await subirArquivo(onde,f);msg('Envio concluído.');listar()}
+async function enviar(files){const onde=dir;for(const f of files)await subirArquivo('/api/arquivo/enviar',{dir:onde},f);msg('Envio concluído.');listar()}
 $('envio').onchange=e=>enviar([...e.target.files]).finally(()=>e.target.value='');
 $('escolher').onclick=()=>$('envio').click();
-async function instalar(c){msg('Instalando…',true);msg(await post('/api/arquivo/instalar',{c}))}
 async function enviarApk(f){
   if(!f||!f.name.toLowerCase().endsWith('.apk'))return msg('Escolha um arquivo .apk.');
-  const nome=await subirArquivo('Download',f);
-  if(confirm('Instalar '+f.name+' no Quest?'))await instalar('Download/'+nome);else msg('Ficou salvo em Downloads.');
+  if(!confirm('Instalar '+f.name+' no Quest?'))return;
+  const nome=await subirArquivo('/api/apk/enviar',{},f);
+  msg('Instalando '+f.name+'…',true);
+  msg(await post('/api/apk/instalar',{nome}),true);
 }
 $('arqApk').onchange=e=>enviarApk(e.target.files[0]).finally(()=>e.target.value='');
-function solta(el,fn){
-  el.ondragover=e=>{e.preventDefault();el.classList.add('em')};
-  el.ondragleave=()=>el.classList.remove('em');
-  el.ondrop=e=>{e.preventDefault();el.classList.remove('em');fn([...e.dataTransfer.files])};
+function solta(alvoEl,fn){
+  alvoEl.ondragover=e=>{e.preventDefault();alvoEl.classList.add('em')};
+  alvoEl.ondragleave=()=>alvoEl.classList.remove('em');
+  alvoEl.ondrop=e=>{e.preventDefault();alvoEl.classList.remove('em');fn([...e.dataTransfer.files])};
 }
-solta($('arquivos'),enviar);solta($('soltaApk'),f=>enviarApk(f[0]));
+solta($('arquivos'),enviar);solta($('solta'),f=>enviarApk(f[0]));
 window.ondragover=window.ondrop=e=>e.preventDefault();
-$('sobe').onclick=()=>ir(dir.split('/').slice(0,-1).join('/'));
-$('novaPasta').onclick=async()=>{const n=prompt('Nome da pasta');if(n){await post('/api/arquivo/pasta',{c:dir,nome:n});listar()}};
-function aba(a){for(const[s,b]of[['apps','bApps'],['arq','bArq'],['apk','bApk']]){$(s).hidden=s!==a;$(b).className=s===a?'on':''}if(a==='apps')carregar();if(a==='arq')listar()}
-$('bApps').onclick=()=>aba('apps');$('bArq').onclick=()=>aba('arq');$('bApk').onclick=()=>aba('apk');
-for(const[n,c]of[['Downloads','Download'],['Vídeos do Quest','Oculus/VideoShots'],['Fotos do Quest','Oculus/Screenshots'],['Imagens','Pictures'],['Filmes','Movies'],['Músicas','Music']])
-  $('atalhos').append(el('button',{textContent:n,onclick:()=>ir(c)}));
-$('filtro').oninput=desenhar;
-$('nova').onclick=async()=>{const n=prompt('Nome da categoria');if(n){await post('/api/categoria',{nome:n});carregar()}};
+function mostrar(t){
+  tela=t;
+  for(const s of['apps','arq','apk']){$(s).hidden=s!==t;$(s).style.display=s===t?'contents':'none'}
+  $('bArq').className=t==='arq'?'on':'';$('bApk').className=t==='apk'?'on':'';
+  desenhar();if(t==='arq')listar();
+}
+$('bArq').onclick=()=>mostrar('arq');$('bApk').onclick=()=>mostrar('apk');
+$('bPerm').onclick=async()=>{msg('Liberando pelo cabo…',true);msg(await programa().liberar());carregar()};
+vigiar();
 if(chave)api('/api/situacao').then(r=>r.text()).then(s=>{if(s==='ok')entrou()});
 </script>
 </html>
