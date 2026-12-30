@@ -35,6 +35,7 @@ small{color:#8a97ad}
 .foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .foto .play{position:relative;font-size:34px;text-shadow:0 0 10px #000}
 .foto button{position:absolute;top:4px;right:4px;padding:2px 11px;background:#000a;opacity:0}.foto:hover button{opacity:1}
+#fora{position:fixed;inset:0;background:#0b0e14ee;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}#fora[hidden]{display:none}
 #visor{position:fixed;inset:0;background:#000e;z-index:1;display:flex;flex-direction:column}
 #visor .topo b{flex:1;overflow-wrap:anywhere}
 #palco{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 10px 12px}
@@ -82,6 +83,7 @@ small{color:#8a97ad}
   <div id="barra"></div>
 </main>
 </div>
+<div id="fora" hidden><h2>⚠ Quest desconectado</h2><p>Não estou mais detectando o óculos.<br>Confira se ele está ligado, acordado e na mesma rede (ou no cabo).</p><p><small>Quando ele voltar, a tela reconecta sozinha.</small></p><button id="procurarDeNovo" hidden>Procurar de novo</button></div>
 <div id="visor" hidden>
   <div class="topo"><b id="titulo"></b><button id="baixarV">Baixar</button><button id="apagarV">Apagar</button><button id="fecharV">✕ Fechar</button></div>
   <div id="palco"><button id="antes">‹</button><div id="midia"></div><button id="depois">›</button></div>
@@ -130,10 +132,35 @@ async function carregar(){
   if(categoria!==null&&!dados.categorias.includes(categoria))categoria=null;
   desenhar();
 }
-// espelho ao vivo: pergunta so um numero e recarrega quando ele muda
+// espelho ao vivo: pergunta so um numero e recarrega quando ele muda.
+// Duas perguntas seguidas sem resposta = Quest desligado, dormindo ou fora da rede.
+let falhas=0,semResposta=0;
+async function procurarQuest(){
+  const b=$('procurarDeNovo');
+  if(!programa()||b.disabled)return;
+  b.disabled=true;b.textContent='Procurando…';
+  try{await programa().procurar()}catch(e){}
+  b.disabled=false;b.textContent='Procurar de novo';
+}
+$('procurarDeNovo').onclick=procurarQuest;
 async function vigiar(){
   if(!$('tudo').hidden&&!document.hidden){
-    try{const v=await(await fetch('/api/versao',{headers:{'X-Chave':chave}})).text();if(v!==versao&&!arrastado)await carregar()}catch(e){}
+    let v=null;
+    try{v=await(await fetch('/api/versao',{headers:{'X-Chave':chave},signal:AbortSignal.timeout(4000)})).text()}catch(e){}
+    if(v===null){
+      if(++falhas>=2){
+        $('fora').hidden=false;$('menu').hidden=true;$('procurarDeNovo').hidden=!programa();
+        // o endereco do Quest pode ter mudado: o programa procura de novo de tempos em tempos
+        if(++semResposta%5===0)procurarQuest();
+      }
+    }else{
+      const voltou=!$('fora').hidden;
+      falhas=semResposta=0;$('fora').hidden=true;
+      if(voltou){msg('Quest conectado de novo.');versao=null}
+      if(v!==versao&&!arrastado){
+        try{await carregar();if(voltou&&tela==='arq')await listar()}catch(e){}
+      }
+    }
   }
   setTimeout(vigiar,1500);
 }
