@@ -35,7 +35,8 @@ final class PainelPc implements ServidorPc.Tratador {
         if (caminho.equals("/api/estado")) return ServidorPc.Resposta.json(naTela(this::estado));
         if (caminho.equals("/api/icone") && !post) return icone(p);
         if (caminho.equals("/api/arquivo/baixar") && !post) return arquivos(false, caminho, q, corpo, tamanho);
-        if (caminho.equals("/api/arquivo/listar")) return arquivos(false, caminho, q, corpo, tamanho);
+        if (!post && (caminho.equals("/api/arquivo/listar") || caminho.equals("/api/arquivo/ver")
+                || caminho.equals("/api/arquivo/miniatura"))) return arquivos(false, caminho, q, corpo, tamanho);
         if (!post) return ServidorPc.Resposta.texto(404, "Não existe.");
         switch (caminho) {
             case "/api/icone":
@@ -198,6 +199,13 @@ final class PainelPc implements ServidorPc.Tratador {
             r.baixarComo = f.getName();
             return r;
         }
+        if (caminho.equals("/api/arquivo/ver") && f.isFile() && Miniaturas.ehMidia(f.getName()))
+            return ServidorPc.Resposta.arquivo(f, Provedor.tipo(f.getName()));
+        if (caminho.equals("/api/arquivo/miniatura") && f.isFile()) {
+            File m = Miniaturas.obter(n.app, f);
+            return m == null ? ServidorPc.Resposta.texto(404, "Sem miniatura.")
+                    : ServidorPc.Resposta.arquivo(m, "image/jpeg");
+        }
         if (caminho.equals("/api/arquivo/listar") && f.isDirectory()) {
             File[] filhos = f.listFiles();
             if (filhos == null) return ServidorPc.Resposta.texto(403, "O Quest não deixa abrir essa pasta.");
@@ -206,7 +214,8 @@ final class PainelPc implements ServidorPc.Tratador {
             JSONArray a = new JSONArray();
             for (File x : filhos) if (!x.getName().startsWith("."))
                 a.put(new JSONObject().put("nome", x.getName())
-                        .put("pasta", x.isDirectory()).put("tamanho", x.length()));
+                        .put("pasta", x.isDirectory()).put("tamanho", x.length())
+                        .put("data", x.lastModified()));
             return ServidorPc.Resposta.json(new JSONObject().put("itens", a)
                     .put("livre", raiz.getUsableSpace()).toString());
         }

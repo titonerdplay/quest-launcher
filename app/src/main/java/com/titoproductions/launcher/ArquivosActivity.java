@@ -39,6 +39,16 @@ public class ArquivosActivity extends Activity {
     private List<File> area = new ArrayList<>();
     private boolean recortar, ocupado;
     private TextView caminho, aviso;
+    private GridView lista;
+    private Button botaoVista;
+    private boolean galeria;
+    /** Escolha manual; null deixa a pasta decidir. */
+    private Boolean vista;
+    private final ExecutorService miniaturas = Executors.newFixedThreadPool(2);
+    private final android.util.LruCache<String, android.graphics.Bitmap> memoria =
+            new android.util.LruCache<String, android.graphics.Bitmap>((int) (Runtime.getRuntime().maxMemory() / 8)) {
+                @Override protected int sizeOf(String k, android.graphics.Bitmap b) { return b.getByteCount(); }
+            };
     private LinearLayout acoes;
     private BaseAdapter adaptador;
 
@@ -99,6 +109,8 @@ public class ArquivosActivity extends Activity {
         caminho.setGravity(Gravity.CENTER_VERTICAL);
         caminho.setPadding(dp(8), 0, 0, 0);
         topo.addView(caminho, new LinearLayout.LayoutParams(0, -1, 1));
+        botaoVista = botao("", () -> { vista = !galeria; atualizar(); });
+        topo.addView(botaoVista, margem(-2, dp(44)));
         topo.addView(botao("+ Nova pasta", () -> pedirNome("Nova pasta", "",
                 n -> operar(() -> Arquivos.novaPasta(pasta, n)))), margem(-2, dp(44)));
         direita.addView(topo);
@@ -107,13 +119,16 @@ public class ArquivosActivity extends Activity {
         aviso.setPadding(dp(8), dp(4), 0, dp(4));
         direita.addView(aviso);
 
-        ListView lista = new ListView(this);
-        lista.setDivider(null);
+        lista = new GridView(this);
+        lista.setVerticalSpacing(dp(6));
+        lista.setHorizontalSpacing(dp(6));
         adaptador = new BaseAdapter() {
             public int getCount() { return itens.size(); }
             public Object getItem(int i) { return itens.get(i); }
             public long getItemId(int i) { return i; }
-            public View getView(int i, View velho, ViewGroup pai) { return linha(itens.get(i)); }
+            public View getView(int i, View velho, ViewGroup pai) {
+                return galeria ? quadro(itens.get(i)) : linha(itens.get(i));
+            }
         };
         lista.setAdapter(adaptador);
         lista.setOnItemClickListener((p, v, i, id) -> abrir(itens.get(i)));
@@ -138,6 +153,7 @@ public class ArquivosActivity extends Activity {
     @Override
     protected void onDestroy() {
         fundo.shutdown();
+        miniaturas.shutdownNow();
         super.onDestroy();
     }
 
@@ -182,6 +198,7 @@ public class ArquivosActivity extends Activity {
     private void ir(File f) {
         if (!f.isDirectory()) { alerta("Essa pasta ainda não existe no seu Quest."); return; }
         pasta = f;
+        vista = null;
         marcados.clear();
         atualizar();
     }
@@ -196,6 +213,19 @@ public class ArquivosActivity extends Activity {
         if (filhos != null) for (File f : filhos) if (!f.getName().startsWith(".")) itens.add(f);
         itens.sort(Comparator.<File, Boolean>comparing(File::isFile)
                 .thenComparing(f -> f.getName().toLowerCase(Locale.ROOT)));
+        int arquivos = 0, midias = 0;
+        for (File f : itens) if (f.isFile()) {
+            arquivos++;
+            if (Miniaturas.ehMidia(f.getName())) midias++;
+        }
+        galeria = vista != null ? vista : midias > 0 && midias * 2 >= arquivos;
+        // na galeria o mais novo vem primeiro
+        if (galeria) itens.sort(Comparator.<File, Boolean>comparing(File::isFile)
+                .thenComparing(f -> -f.lastModified()));
+        lista.setNumColumns(galeria ? GridView.AUTO_FIT : 1);
+        lista.setColumnWidth(dp(180));
+        lista.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        botaoVista.setText(galeria ? "☰ Lista" : "▦ Galeria");
         marcados.retainAll(itens);
         String rel = pasta.equals(raiz) ? "Início" : pasta.getPath().substring(raiz.getPath().length() + 1);
         caminho.setText(rel);
@@ -237,6 +267,57 @@ public class ArquivosActivity extends Activity {
         l.addView(tam);
         l.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         return l;
+    }
+
+    private View quadro(File f) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(4), dp(4), dp(4), dp(4));
+        l.setBackground(forma(marcados.contains(f) ? 0xFF24405C : CARTAO));
+        FrameLayout moldura = new FrameLayout(this);
+        TextView simbolo = new TextView(this);
+        simbolo.setText(f.isDirectory() ? "📁" : Miniaturas.ehVideo(f.getName()) ? "🎬"
+                : Miniaturas.ehImagem(f.getName()) ? "🖼" : "📄");
+        simbolo.setTextSize(36);
+        simbolo.setGravity(Gravity.CENTER);
+        moldura.addView(simbolo, new FrameLayout.LayoutParams(-1, -1));
+        if (f.isFile() && Miniaturas.ehMidia(f.getName())) {
+            ImageView imagem = new ImageView(this);
+            imagem.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            moldura.addView(imagem, new FrameLayout.LayoutParams(-1, -1));
+            mostrarMiniatura(f, imagem);
+            if (Miniaturas.ehVideo(f.getName())) {
+                TextView tocar = new TextView(this);
+                tocar.setText("▶");
+                tocar.setTextSize(26);
+                tocar.setTextColor(0xFFFFFFFF);
+                tocar.setShadowLayer(8, 0, 0, 0xFF000000);
+                moldura.addView(tocar, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            }
+        }
+        l.addView(moldura, new LinearLayout.LayoutParams(-1, dp(120)));
+        TextView nome = new TextView(this);
+        nome.setText((marcados.contains(f) ? "✔ " : "") + f.getName());
+        nome.setTextColor(0xFFFFFFFF);
+        nome.setTextSize(13);
+        nome.setSingleLine();
+        nome.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        nome.setGravity(Gravity.CENTER);
+        l.addView(nome);
+        return l;
+    }
+
+    private void mostrarMiniatura(File f, ImageView destino) {
+        String chave = f.getPath() + f.lastModified();
+        android.graphics.Bitmap pronta = memoria.get(chave);
+        if (pronta != null) { destino.setImageBitmap(pronta); return; }
+        miniaturas.execute(() -> {
+            File m = Miniaturas.obter(this, f);
+            android.graphics.Bitmap b = m == null ? null : BitmapFactory.decodeFile(m.getPath());
+            if (b == null) return;
+            memoria.put(chave, b);
+            runOnUiThread(() -> destino.setImageBitmap(b));
+        });
     }
 
     private void marcar(File f) {

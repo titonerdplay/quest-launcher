@@ -14,6 +14,14 @@ final class ServidorPc {
         final InputStream corpo;
         final long tamanho;
         String baixarComo;
+        /** Quando presente, o navegador pode pedir pedacos (necessario para avancar videos). */
+        File arquivo;
+
+        static Resposta arquivo(File f, String tipo) throws IOException {
+            Resposta r = new Resposta(200, tipo, new FileInputStream(f), f.length());
+            r.arquivo = f;
+            return r;
+        }
 
         Resposta(int codigo, String tipo, InputStream corpo, long tamanho) {
             this.codigo = codigo; this.tipo = tipo; this.corpo = corpo; this.tamanho = tamanho;
@@ -78,7 +86,7 @@ final class ServidorPc {
         servidor = new ServerSocket();
         servidor.setReuseAddress(true);
         servidor.bind(new InetSocketAddress(porta));
-        fios = Executors.newFixedThreadPool(8);
+        fios = Executors.newFixedThreadPool(16);
         ServerSocket s = servidor;
         ExecutorService f = fios;
         new Thread(() -> {
@@ -113,7 +121,7 @@ final class ServidorPc {
             String[] partes = primeira.split(" ");
             if (partes.length < 2) return;
             long tamanho = 0;
-            String chave = null, host = null, h;
+            String chave = null, host = null, faixa = null, h;
             int n = 0;
             while ((h = linha(in)) != null && !h.isEmpty()) {
                 if (++n > 100) return;
@@ -122,6 +130,7 @@ final class ServidorPc {
                 String k = h.substring(0, i).trim().toLowerCase(Locale.ROOT), v = h.substring(i + 1).trim();
                 if (k.equals("content-length")) tamanho = Math.max(0, Long.parseLong(v));
                 if (k.equals("x-chave")) chave = v;
+                if (k.equals("range")) faixa = v;
                 if (k.equals("host")) host = v;
             }
             String alvo = partes[1];
@@ -164,25 +173,53 @@ final class ServidorPc {
                 byte[] lixo = new byte[65536];
                 while (resto.read(lixo) != -1) { }
             }
-            responder(s.getOutputStream(), r);
+            responder(s.getOutputStream(), r, faixa);
         } catch (Exception ignorado) {
             // conexao interrompida pelo navegador
         }
     }
 
-    private static void responder(OutputStream out, Resposta r) throws IOException {
-        StringBuilder c = new StringBuilder("HTTP/1.1 " + r.codigo + " X\r\n")
+    /** Devolve {inicio, fim} de um cabecalho Range simples, ou null para mandar o arquivo inteiro. */
+    static long[] faixa(String cabecalho, long total) {
+        if (cabecalho == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("bytes=(\\d{0,18})-(\\d{0,18})")
+                .matcher(cabecalho);
+        if (!m.matches() || (m.group(1).isEmpty() && m.group(2).isEmpty())) return null;
+        long ini, fim = total - 1;
+        if (m.group(1).isEmpty()) ini = Math.max(0, total - Long.parseLong(m.group(2)));
+        else {
+            ini = Long.parseLong(m.group(1));
+            if (!m.group(2).isEmpty()) fim = Math.min(fim, Long.parseLong(m.group(2)));
+        }
+        return ini <= fim ? new long[]{ini, fim} : null;
+    }
+
+    private static void responder(OutputStream out, Resposta r, String cabecalho) throws IOException {
+        long[] parte = r.arquivo == null ? null : faixa(cabecalho, r.tamanho);
+        long enviar = parte == null ? r.tamanho : parte[1] - parte[0] + 1;
+        StringBuilder c = new StringBuilder("HTTP/1.1 " + (parte == null ? r.codigo : 206) + " X\r\n")
                 .append("Content-Type: ").append(r.tipo).append("\r\n")
-                .append("Content-Length: ").append(r.tamanho).append("\r\n")
+                .append("Content-Length: ").append(enviar).append("\r\n")
                 .append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n")
                 .append("Connection: close\r\n");
+        if (r.arquivo != null) c.append("Accept-Ranges: bytes\r\n");
+        if (parte != null) c.append("Content-Range: bytes ").append(parte[0]).append('-').append(parte[1])
+                .append('/').append(r.tamanho).append("\r\n");
         if (r.baixarComo != null) c.append("Content-Disposition: attachment; filename*=UTF-8''")
                 .append(URLEncoder.encode(r.baixarComo, "UTF-8").replace("+", "%20")).append("\r\n");
-        out.write(c.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII));
         try (InputStream corpo = r.corpo) {
+            out.write(c.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII));
+            for (long pular = parte == null ? 0 : parte[0]; pular > 0; ) {
+                long n = corpo.skip(pular);
+                if (n <= 0) throw new IOException("não consegui avançar no arquivo");
+                pular -= n;
+            }
             byte[] b = new byte[65536];
             int n;
-            while ((n = corpo.read(b)) != -1) out.write(b, 0, n);
+            while (enviar > 0 && (n = corpo.read(b, 0, (int) Math.min(b.length, enviar))) != -1) {
+                out.write(b, 0, n);
+                enviar -= n;
+            }
         }
         out.flush();
     }

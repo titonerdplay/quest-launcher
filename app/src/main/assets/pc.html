@@ -29,6 +29,17 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .arq{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:14px}
 .arq:hover{background:#1a2130}.arq .nome{flex:1;overflow-wrap:anywhere;cursor:pointer}
 small{color:#8a97ad}
+#arquivos.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;align-content:start;grid-auto-rows:max-content}
+.galeria h3{grid-column:1/-1;margin:10px 0 0;font-size:15px;color:#8a97ad}
+.foto{position:relative;aspect-ratio:16/10;background:#1a2130;border-radius:14px;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;overflow-wrap:anywhere}
+.foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.foto .play{position:relative;font-size:34px;text-shadow:0 0 10px #000}
+.foto button{position:absolute;top:4px;right:4px;padding:2px 11px;background:#000a;opacity:0}.foto:hover button{opacity:1}
+#visor{position:fixed;inset:0;background:#000e;z-index:1;display:flex;flex-direction:column}
+#visor .topo b{flex:1;overflow-wrap:anywhere}
+#palco{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 10px 12px}
+#midia{flex:1;height:100%;min-width:0;display:flex;align-items:center;justify-content:center}
+#midia img,#midia video{max-width:100%;max-height:100%}
 .em{outline:2px dashed #4fc3f7;outline-offset:-4px}
 #menu{position:fixed;background:#1f2838;border-radius:14px;padding:6px;box-shadow:0 8px 30px #000a;display:flex;flex-direction:column;z-index:2;max-height:90vh;overflow:auto}
 #menu b{padding:8px 14px;color:#4fc3f7}#menu button{text-align:left;background:none;border-radius:8px;padding:8px 14px}#menu button:hover{background:#2a3650}
@@ -60,7 +71,7 @@ small{color:#8a97ad}
   <section id="arq" hidden style="display:contents">
     <div class="topo"><button id="sobe">⬆ Voltar</button><b id="caminho" style="flex:1"></b><small id="livre"></small>
       <button id="colar" hidden></button><button id="soltar" hidden>Cancelar</button>
-      <button id="novaPasta">+ Nova pasta</button><button id="escolher">Enviar arquivos</button></div>
+      <button id="vista"></button><button id="novaPasta">+ Nova pasta</button><button id="escolher">Enviar arquivos</button></div>
     <div class="topo" id="atalhos"></div>
     <div class="rolagem" id="arquivos"></div>
     <input type="file" id="envio" multiple hidden>
@@ -70,6 +81,10 @@ small{color:#8a97ad}
   </section>
   <div id="barra"></div>
 </main>
+</div>
+<div id="visor" hidden>
+  <div class="topo"><b id="titulo"></b><button id="baixarV">Baixar</button><button id="apagarV">Apagar</button><button id="fecharV">✕ Fechar</button></div>
+  <div id="palco"><button id="antes">‹</button><div id="midia"></div><button id="depois">›</button></div>
 </div>
 <div id="menu" hidden></div>
 <input type="file" id="imagem" accept="image/*" hidden>
@@ -90,7 +105,7 @@ async function api(c,q,op={}){
 const post=async(c,q,body)=>(await api(c,q,{method:'POST',body})).text();
 function el(tipo,props={},...filhos){const e=Object.assign(document.createElement(tipo),props);e.append(...filhos);return e}
 const botao=(t,fn,c='')=>el('button',{textContent:t,onclick:fn,className:c});
-function sair(){$('tudo').hidden=true;$('entrar').hidden=false;$('menu').hidden=true}
+function sair(){$('visor').hidden=true;$('tudo').hidden=true;$('entrar').hidden=false;$('menu').hidden=true}
 function entrou(){
   $('entrar').hidden=true;$('tudo').hidden=false;
   try{localStorage.setItem('chave',chave)}catch(e){}
@@ -185,24 +200,76 @@ $('ordem').onclick=()=>fazer('/api/ordem');
 $('ver').onclick=()=>{verEscondidos=!verEscondidos;$('ver').className=verEscondidos?'on':'';desenhar()};
 
 const junta=n=>dir?dir+'/'+n:n;
+const ehImagem=n=>/\.(jpe?g|png|webp|gif)$/i.test(n),ehVideo=n=>/\.(mp4|mkv|webm|mov)$/i.test(n),ehMidia=n=>ehImagem(n)||ehVideo(n);
+let pastaAtual=null,vista=null,midias=[],atualV=0,pedidoLista=0;
 async function listar(){
-  $('caminho').textContent=dir||'Início';
-  $('arquivos').replaceChildren(el('small',{textContent:'Carregando…'}));
+  const pedido=++pedidoLista,pasta=dir;
+  if(pasta!==pastaAtual){vista=null;pastaAtual=pasta;$('arquivos').replaceChildren(el('small',{textContent:'Carregando…'}))}
+  $('caminho').textContent=pasta||'Início';
   let r;
-  try{r=await(await api('/api/arquivo/listar',{c:dir})).json()}catch(e){$('arquivos').replaceChildren(el('small',{textContent:e.message}));return}
+  try{r=await(await api('/api/arquivo/listar',{c:pasta})).json()}catch(e){if(pedido===pedidoLista)$('arquivos').replaceChildren(el('small',{textContent:e.message}));return}
+  if(pedido!==pedidoLista)return;
   $('livre').textContent=(r.livre/1073741824).toFixed(1)+' GB livres';
-  $('arquivos').replaceChildren(...r.itens.map(x=>{
-    const c=junta(x.nome),apk=x.nome.toLowerCase().endsWith('.apk');
-    const nome=el('span',{className:'nome',textContent:(x.pasta?'📁 ':apk?'📦 ':'📄 ')+x.nome,onclick:e=>x.pasta?ir(c):menuArquivo(e,c,x)});
-    const linha=el('div',{className:'arq'},nome,el('small',{textContent:x.pasta?'':(x.tamanho/1048576).toFixed(1)+' MB'}),botao('⋮',e=>menuArquivo(e,c,x)));
-    linha.oncontextmenu=e=>{e.preventDefault();menuArquivo(e,c,x)};
-    return linha;
-  }));
+  const arquivos=r.itens.filter(x=>!x.pasta),galeria=vista??(arquivos.some(x=>ehMidia(x.nome))&&arquivos.filter(x=>ehMidia(x.nome)).length*2>=arquivos.length);
+  $('vista').textContent=galeria?'☰ Lista':'▦ Galeria';
+  $('vista').onclick=()=>{vista=!galeria;listar()};
+  $('arquivos').className='rolagem'+(galeria?' galeria':'');
+  const itens=galeria?[...r.itens].sort((a,b)=>b.pasta-a.pasta||b.data-a.data):r.itens;
+  midias=itens.filter(x=>!x.pasta&&ehMidia(x.nome)).map(x=>({...x,c:junta(x.nome)}));
+  let dia='';
+  const nos=[];
+  for(const x of itens){
+    const c=junta(x.nome);
+    if(!galeria){nos.push(linhaArquivo(c,x));continue}
+    if(!x.pasta){const d=new Date(x.data).toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});if(d!==dia){dia=d;nos.push(el('h3',{textContent:d}))}}
+    nos.push(quadro(c,x));
+  }
+  $('arquivos').replaceChildren(...nos);
   if(!r.itens.length)$('arquivos').append(el('small',{textContent:'Pasta vazia.'}));
 }
+const icone=x=>x.pasta?'📁 ':x.nome.toLowerCase().endsWith('.apk')?'📦 ':ehImagem(x.nome)?'🖼 ':ehVideo(x.nome)?'🎬 ':'📄 ';
+function tocar(e,c,x){if(x.pasta)ir(c);else if(ehMidia(x.nome))ver(midias.findIndex(m=>m.c===c));else menuArquivo(e,c,x)}
+function linhaArquivo(c,x){
+  const nome=el('span',{className:'nome',textContent:icone(x)+x.nome,onclick:e=>tocar(e,c,x)});
+  const linha=el('div',{className:'arq'},nome,el('small',{textContent:x.pasta?'':(x.tamanho/1048576).toFixed(1)+' MB'}),botao('⋮',e=>menuArquivo(e,c,x)));
+  linha.oncontextmenu=e=>{e.preventDefault();menuArquivo(e,c,x)};
+  return linha;
+}
+function quadro(c,x){
+  const q=el('div',{className:'foto',title:x.nome,onclick:e=>tocar(e,c,x)});
+  if(!x.pasta&&ehMidia(x.nome)){
+    const img=el('img',{loading:'lazy',src:url('/api/arquivo/miniatura',{c,chave,v:x.data})});
+    img.onerror=()=>{img.remove();q.prepend(icone(x)+x.nome)};
+    q.append(img);
+    if(ehVideo(x.nome))q.append(el('span',{className:'play',textContent:'▶'}));
+  }else q.append(icone(x)+x.nome);
+  q.append(botao('⋮',e=>{e.stopPropagation();menuArquivo(e,c,x)}));
+  q.oncontextmenu=e=>{e.preventDefault();menuArquivo(e,c,x)};
+  return q;
+}
+function baixar(c,nome){const a=el('a',{href:url('/api/arquivo/baixar',{c,chave}),download:nome});document.body.append(a);a.click();a.remove()}
+function ver(i){
+  if(!midias.length)return fecharVisor();
+  atualV=(i+midias.length)%midias.length;
+  const m=midias[atualV],src=url('/api/arquivo/ver',{c:m.c,chave});
+  $('titulo').textContent=m.nome+'  ('+(atualV+1)+' de '+midias.length+')';
+  const no=ehVideo(m.nome)?el('video',{src,controls:true,autoplay:true}):el('img',{src});
+  if(ehVideo(m.nome))no.onerror=()=>$('midia').replaceChildren(el('p',{textContent:'O PC não conseguiu tocar este vídeo. Use Baixar.'}));
+  $('midia').replaceChildren(no);
+  $('visor').hidden=false;
+}
+function fecharVisor(){$('visor').hidden=true;$('midia').replaceChildren()}
+$('antes').onclick=()=>ver(atualV-1);$('depois').onclick=()=>ver(atualV+1);$('fecharV').onclick=fecharVisor;
+$('baixarV').onclick=()=>baixar(midias[atualV].c,midias[atualV].nome);
+$('apagarV').onclick=async()=>{
+  const m=midias[atualV];
+  if(!confirm('Apagar "'+m.nome+'" do Quest? Não dá para recuperar.'))return;
+  await post('/api/arquivo/apagar',{c:m.c});midias.splice(atualV,1);ver(atualV);listar();
+};
+document.addEventListener('keydown',e=>{if($('visor').hidden)return;if(e.key==='Escape')fecharVisor();if(e.key==='ArrowLeft')ver(atualV-1);if(e.key==='ArrowRight')ver(atualV+1)});
 function menuArquivo(e,c,x){
   const itens=[];
-  if(!x.pasta)itens.push(['Baixar para o PC',()=>{const a=el('a',{href:url('/api/arquivo/baixar',{c,chave}),download:x.nome});document.body.append(a);a.click();a.remove()}]);
+  if(!x.pasta)itens.push(['Baixar para o PC',()=>baixar(c,x.nome)]);
   if(x.nome.toLowerCase().endsWith('.apk'))itens.push(['Instalar no Quest',async()=>{msg('Instalando…',true);msg(await post('/api/arquivo/instalar',{c}))}]);
   itens.push(['Copiar',()=>guardar(c,x.nome,0)],['Mover',()=>guardar(c,x.nome,1)],
     ['Renomear',async()=>{const n=prompt('Novo nome',x.nome);if(n){await post('/api/arquivo/renomear',{c,nome:n});listar()}}],

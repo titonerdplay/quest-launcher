@@ -111,6 +111,22 @@ public class Teste {
         igual(true, pedir("POST", "/api/pedir", null, "").startsWith("429"), "recusado nao insiste");
         igual(false, ServidorPc.hostAceito("site-malicioso.com:8080"), "host estranho");
         igual(true, ServidorPc.hostAceito("192.168.0.10:8080"), "host ip");
+        igual("[2, 5]", java.util.Arrays.toString(ServidorPc.faixa("bytes=2-5", 10)), "faixa");
+        igual("[7, 9]", java.util.Arrays.toString(ServidorPc.faixa("bytes=-3", 10)), "faixa do fim");
+        igual("[4, 9]", java.util.Arrays.toString(ServidorPc.faixa("bytes=4-", 10)), "faixa aberta");
+        igual(true, ServidorPc.faixa("bytes=20-", 10) == null, "faixa fora");
+        java.io.File video = new java.io.File(raiz, "v.mp4");
+        java.nio.file.Files.write(video.toPath(), "0123456789".getBytes());
+        ServidorPc s2 = new ServidorPc(ap, new byte[0], (m, c, q, in, n) ->
+                ServidorPc.Resposta.arquivo(video, "video/mp4"), pedidos::add);
+        ap.restaurar(Aparelhos.resumo("k"), "teste");
+        s2.ligar(18098);
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(
+                "http://127.0.0.1:18098/api/v?chave=k").openConnection(java.net.Proxy.NO_PROXY);
+        h.setRequestProperty("Range", "bytes=3-6");
+        igual(206, h.getResponseCode(), "codigo parcial");
+        igual("3456", new String(h.getInputStream().readAllBytes()), "pedaco certo");
+        s2.desligar();
         srv.desligar();
 
         String eu = "com.titoproductions.launcher";
