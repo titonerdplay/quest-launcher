@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Environment;
 import android.provider.Settings;
 import android.widget.Button;
@@ -45,6 +47,11 @@ final class TesteMeta {
         botao(caixa, "Vou clicar 2 vezes", () -> marcar("2 CLIQUES"));
         botao(caixa, "Salvar resultado", this::salvar);
         botao(caixa, "Desligar o teste", () -> ligar(false));
+        botao(caixa, "Ligar na mão (Acessibilidade do Android)", () -> abrirAjuste(
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).setPackage("com.android.settings")));
+        botao(caixa, "Informações do app", () -> abrirAjuste(
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + tela.getPackageName())).setPackage("com.android.settings")));
         caixa.addView(estado);
         ScrollView rolagem = new ScrollView(tela);
         rolagem.addView(caixa);
@@ -83,12 +90,51 @@ final class TesteMeta {
         return "Pedi para ligar, mas o Quest não iniciou o teste.";
     }
 
+    private void abrirAjuste(Intent i) {
+        try {
+            tela.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            estado.setText("Na tela que abriu, procure \"Meu Launcher\" e ative. Se aparecer "
+                    + "\"configuração restrita\", toque em Informações do app, no menu ⋮, "
+                    + "\"Permitir configurações restritas\".");
+        } catch (Exception e) {
+            estado.setText("O Quest não deixou abrir essa tela: " + e.getMessage());
+        }
+    }
+
     /** O sistema leva um instante para iniciar o servico: confere depois. */
     private void conferir(boolean ligar) {
         estado.setText(ligar ? "Ligando…" : "Desligando…");
-        estado.postDelayed(() -> estado.setText(situacao()
-                + (ligar && !AtalhoMeta.rodando ? "\n(na lista do sistema: " + (naLista() ? "sim" : "não")
-                + ") Me mande um print desta tela." : "")), 2500);
+        estado.postDelayed(() -> {
+            if (!ligar || AtalhoMeta.rodando) estado.setText(situacao());
+            else tentarPeloAdb();
+        }, 2500);
+    }
+
+    /** Segunda tentativa: grava o ajuste como o ADB faz, sem apagar os outros servicos. */
+    private void tentarPeloAdb() {
+        estado.setText("Tentando de outro jeito…");
+        String atual = Settings.Secure.getString(tela.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        StringBuilder lista = new StringBuilder();
+        if (atual != null) for (String x : atual.split(":"))
+            if (x.matches("[A-Za-z0-9_./$]+") && !nosso(x)) lista.append(x).append(':');
+        lista.append(servico());
+        new Thread(() -> {
+            String nota = "";
+            try {
+                Adb adb = Adb.get(tela);
+                if (adb.garantirConexao())
+                    adb.shell("settings put secure enabled_accessibility_services '" + lista
+                            + "' 2>&1; settings put secure accessibility_enabled 1 2>&1");
+                else nota = " (Conexão do Quest desligada)";
+            } catch (Throwable e) {
+                nota = " (" + e.getMessage() + ")";
+            }
+            String fim = nota;
+            tela.runOnUiThread(() -> estado.postDelayed(() -> estado.setText(AtalhoMeta.rodando
+                    ? situacao()
+                    : situacao() + fim + "\nToque em \"Ligar na mão\"."), 2500));
+        }).start();
     }
 
     private void marcar(String titulo) {
