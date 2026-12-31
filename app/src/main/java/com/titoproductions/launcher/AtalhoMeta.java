@@ -13,6 +13,12 @@ public class AtalhoMeta extends AccessibilityService {
     private static final StringBuilder registro = new StringBuilder();
     private static long inicio;
     private static boolean gravando;
+    /** Verdadeiro quando o sistema realmente iniciou o servico. */
+    static volatile boolean rodando;
+
+    @Override protected void onServiceConnected() { rodando = true; }
+    @Override public boolean onUnbind(android.content.Intent i) { rodando = false; return false; }
+    @Override public void onDestroy() { rodando = false; super.onDestroy(); }
 
     static synchronized void marcar(String titulo) {
         inicio = SystemClock.uptimeMillis();

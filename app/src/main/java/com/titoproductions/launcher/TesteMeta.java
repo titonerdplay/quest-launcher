@@ -48,7 +48,7 @@ final class TesteMeta {
         caixa.addView(estado);
         ScrollView rolagem = new ScrollView(tela);
         rolagem.addView(caixa);
-        estado.setText(ligado() ? "Teste ligado." : "Teste desligado.");
+        estado.setText(situacao());
         new AlertDialog.Builder(tela).setTitle("Botão Meta (teste)").setView(rolagem)
                 .setNegativeButton("Fechar", (d, i) -> AtalhoMeta.parar()).show();
     }
@@ -65,14 +65,34 @@ final class TesteMeta {
         return new ComponentName(tela, AtalhoMeta.class).flattenToString();
     }
 
-    private boolean ligado() {
+    private boolean nosso(String item) {
+        return new ComponentName(tela, AtalhoMeta.class).equals(ComponentName.unflattenFromString(item));
+    }
+
+    /** Se o nosso servico esta na lista do sistema, em nome completo ou abreviado. */
+    private boolean naLista() {
         String atual = Settings.Secure.getString(tela.getContentResolver(),
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        return atual != null && atual.contains(servico());
+        if (atual != null) for (String s : atual.split(":")) if (nosso(s)) return true;
+        return false;
+    }
+
+    private String situacao() {
+        if (AtalhoMeta.rodando) return "Teste ligado e funcionando.";
+        if (!naLista()) return "Teste desligado.";
+        return "Pedi para ligar, mas o Quest não iniciou o teste.";
+    }
+
+    /** O sistema leva um instante para iniciar o servico: confere depois. */
+    private void conferir(boolean ligar) {
+        estado.setText(ligar ? "Ligando…" : "Desligando…");
+        estado.postDelayed(() -> estado.setText(situacao()
+                + (ligar && !AtalhoMeta.rodando ? "\n(na lista do sistema: " + (naLista() ? "sim" : "não")
+                + ") Me mande um print desta tela." : "")), 2500);
     }
 
     private void marcar(String titulo) {
-        if (!ligado()) { estado.setText("Ligue o teste primeiro."); return; }
+        if (!AtalhoMeta.rodando) { estado.setText(situacao() + " Toque em \"Ligar o teste\"."); return; }
         AtalhoMeta.marcar(titulo);
         estado.setText("Gravando " + titulo.toLowerCase() + ". Pode usar o botão Meta.");
     }
@@ -83,7 +103,7 @@ final class TesteMeta {
         String atual = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         StringBuilder novo = new StringBuilder();
         if (atual != null) for (String s : atual.split(":"))
-            if (!s.isEmpty() && !s.equals(servico())) novo.append(s).append(':');
+            if (!s.isEmpty() && !nosso(s)) novo.append(s).append(':');
         if (ligar) novo.append(servico());
         Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, novo.toString());
         if (ligar) Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
@@ -93,7 +113,7 @@ final class TesteMeta {
         if (!ligar) AtalhoMeta.limpar();
         try {
             gravarAjuste(ligar);
-            estado.setText(ligar ? "Teste ligado." : "Teste desligado.");
+            conferir(ligar);
         } catch (SecurityException semPermissao) {
             estado.setText("Pedindo a permissão pela Conexão do Quest…");
             new Thread(() -> {
@@ -110,7 +130,7 @@ final class TesteMeta {
                 tela.runOnUiThread(() -> {
                     try {
                         gravarAjuste(ligar);
-                        estado.setText(ligar ? "Teste ligado." : "Teste desligado.");
+                        conferir(ligar);
                     } catch (SecurityException e) {
                         estado.setText("Falta permissão. Ligue o cabo no PC e use \"Liberar permissões\" "
                                 + "no programa, ou ative a Conexão do Quest em Opções."
