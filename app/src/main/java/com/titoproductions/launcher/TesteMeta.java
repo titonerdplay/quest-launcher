@@ -1,0 +1,137 @@
+package com.titoproductions.launcher;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.os.Environment;
+import android.provider.Settings;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/** Tela do teste do botao Meta. */
+final class TesteMeta {
+    private final Activity tela;
+    private final TextView estado;
+
+    private TesteMeta(Activity tela) {
+        this.tela = tela;
+        estado = new TextView(tela);
+    }
+
+    static void abrir(Activity tela) { new TesteMeta(tela).montar(); }
+
+    private void montar() {
+        LinearLayout caixa = new LinearLayout(tela);
+        caixa.setOrientation(LinearLayout.VERTICAL);
+        int m = Math.round(20 * tela.getResources().getDisplayMetrics().density);
+        caixa.setPadding(m, m, m, m);
+        TextView texto = new TextView(tela);
+        texto.setText("Este teste não abre nada: só anota o que o Quest avisa quando você usa o botão Meta.\n\n"
+                + "1. Ligue o teste.\n"
+                + "2. Toque em \"Vou clicar 1 vez\", clique uma vez no Meta, espere 3 segundos, feche o menu.\n"
+                + "3. Toque em \"Vou clicar 2 vezes\", clique duas vezes rápido, espere 3 segundos.\n"
+                + "4. Toque em \"Salvar resultado\".\n");
+        caixa.addView(texto);
+        botao(caixa, "Ligar o teste", () -> ligar(true));
+        botao(caixa, "Vou clicar 1 vez", () -> marcar("1 CLIQUE"));
+        botao(caixa, "Vou clicar 2 vezes", () -> marcar("2 CLIQUES"));
+        botao(caixa, "Salvar resultado", this::salvar);
+        botao(caixa, "Desligar o teste", () -> ligar(false));
+        caixa.addView(estado);
+        ScrollView rolagem = new ScrollView(tela);
+        rolagem.addView(caixa);
+        estado.setText(ligado() ? "Teste ligado." : "Teste desligado.");
+        new AlertDialog.Builder(tela).setTitle("Botão Meta (teste)").setView(rolagem)
+                .setNegativeButton("Fechar", (d, i) -> AtalhoMeta.parar()).show();
+    }
+
+    private void botao(LinearLayout caixa, String nome, Runnable acao) {
+        Button b = new Button(tela);
+        b.setText(nome);
+        b.setAllCaps(false);
+        b.setOnClickListener(v -> acao.run());
+        caixa.addView(b);
+    }
+
+    private String servico() {
+        return new ComponentName(tela, AtalhoMeta.class).flattenToString();
+    }
+
+    private boolean ligado() {
+        String atual = Settings.Secure.getString(tela.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return atual != null && atual.contains(servico());
+    }
+
+    private void marcar(String titulo) {
+        if (!ligado()) { estado.setText("Ligue o teste primeiro."); return; }
+        AtalhoMeta.marcar(titulo);
+        estado.setText("Gravando " + titulo.toLowerCase() + ". Pode usar o botão Meta.");
+    }
+
+    /** Liga ou desliga so o nosso servico, sem mexer nos outros. */
+    private void gravarAjuste(boolean ligar) {
+        ContentResolver cr = tela.getContentResolver();
+        String atual = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        StringBuilder novo = new StringBuilder();
+        if (atual != null) for (String s : atual.split(":"))
+            if (!s.isEmpty() && !s.equals(servico())) novo.append(s).append(':');
+        if (ligar) novo.append(servico());
+        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, novo.toString());
+        if (ligar) Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+    }
+
+    private void ligar(boolean ligar) {
+        if (!ligar) AtalhoMeta.limpar();
+        try {
+            gravarAjuste(ligar);
+            estado.setText(ligar ? "Teste ligado." : "Teste desligado.");
+        } catch (SecurityException semPermissao) {
+            estado.setText("Pedindo a permissão pela Conexão do Quest…");
+            new Thread(() -> {
+                String erro = null;
+                try {
+                    Adb adb = Adb.get(tela);
+                    if (adb.garantirConexao())
+                        adb.shell("pm grant " + tela.getPackageName()
+                                + " android.permission.WRITE_SECURE_SETTINGS 2>&1");
+                } catch (Throwable e) {
+                    erro = e.toString();
+                }
+                String falha = erro;
+                tela.runOnUiThread(() -> {
+                    try {
+                        gravarAjuste(ligar);
+                        estado.setText(ligar ? "Teste ligado." : "Teste desligado.");
+                    } catch (SecurityException e) {
+                        estado.setText("Falta permissão. Ligue o cabo no PC e use \"Liberar permissões\" "
+                                + "no programa, ou ative a Conexão do Quest em Opções."
+                                + (falha == null ? "" : "\n" + falha));
+                    }
+                });
+            }).start();
+        }
+    }
+
+    private void salvar() {
+        AtalhoMeta.parar();
+        String r = AtalhoMeta.ler();
+        if (r.isEmpty()) { estado.setText("Nada foi anotado. Ligue o teste e repita os passos 2 e 3."); return; }
+        File destino = new File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "teste-botao-meta.txt");
+        try (OutputStream o = new FileOutputStream(destino)) {
+            o.write(r.getBytes(StandardCharsets.UTF_8));
+            estado.setText("Salvo em Downloads: teste-botao-meta.txt\n\n" + r);
+        } catch (Exception e) {
+            estado.setText("Não consegui salvar (" + e.getMessage() + "). Tire um print disto:\n\n" + r);
+        }
+    }
+}

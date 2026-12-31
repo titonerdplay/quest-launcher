@@ -658,9 +658,11 @@ public class MainActivity extends Activity {
     private void opcoes() {
         String[] op = {"Conexão do Quest (fechar apps e instalar)",
                 (org.mostrarSistema ? "Esconder" : "Mostrar") + " apps de sistema",
-                (comEscondidos ? "Ocultar" : "Ver") + " apps que escondi"};
+                (comEscondidos ? "Ocultar" : "Ver") + " apps que escondi",
+                "Botão Meta (teste)"};
         new AlertDialog.Builder(this).setTitle("Opções").setItems(op, (d, i) -> {
             if (i == 0) telaConexao();
+            else if (i == 3) TesteMeta.abrir(this);
             else {
                 if (i == 1) org.mostrarSistema = !org.mostrarSistema;
                 else comEscondidos = !comEscondidos;

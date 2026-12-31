@@ -161,6 +161,9 @@ class Api:
                 codigo, saida = adb("-d", "shell", "appops", "set", "--uid", PACOTE, permissao, "allow")
                 if codigo != 0 or "rror" in saida:
                     erros.append(f"{permissao}: {saida}")
+            codigo, saida = adb("-d", "shell", "pm", "grant", PACOTE, "android.permission.WRITE_SECURE_SETTINGS")
+            if codigo != 0 or "rror" in saida or "xception" in saida:
+                erros.append(f"WRITE_SECURE_SETTINGS: {saida}")
             return "\n".join(erros) if erros else "Permissões liberadas."
         except Exception as e:
             return f"Falhou: {e}"
