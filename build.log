@@ -1,0 +1,108 @@
+ok primeira vez nada e novo
+ok ordem manual
+ok novo entra no fim
+ok marcado como novo
+ok desinstalar nao perde o lugar
+ok favorito no topo
+ok A-Z
+ok recentes
+ok busca sem acento
+ok renomear categoria
+ok apagar categoria
+ok escondido
+ok sugestao aplicada
+ok escolha do usuario respeitada
+ok whatsapp
+ok jogo vr
+ok bloqueia ..
+ok bloqueia a/../../x
+ok bloqueia ../r1426556701632802455x
+ok nao sobrescreve
+ok envio incompleto nao fica
+ok base
+ok copiar
+ok mover sem sobrescrever
+ok pasta nela mesma
+ok renomear invalido
+ok nao apaga a raiz
+ok apagar pasta
+ok aspas do shell
+ok pagina
+ok sem autorizacao
+ok aguardando
+ok antes de permitir
+ok um pedido por vez
+ok autorizado
+ok recusa de envio grande chega ao navegador
+ok removido perde o acesso
+ok recusado nao insiste
+ok host estranho
+ok host ip
+ok faixa
+ok faixa do fim
+ok faixa aberta
+ok faixa fora
+ok codigo parcial
+ok pedaco certo
+ok nao fecha a si mesmo
+ok nao fecha o shell
+ok recusa injecao
+ok fecha jogo
+ok fecha navegador
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:javaPreCompileRelease
+> Task :app:checkReleaseDuplicateClasses
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libconscrypt_jni.so, libspake2.so.
+
+> Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:processReleaseJavaRes NO-SOURCE
+> Task :app:processReleaseResources
+> Task :app:collectReleaseDependencies
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeExtDexRelease
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
+> Task :app:mergeDexRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798678145521.json
+
+BUILD SUCCESSFUL in 25s
+41 actionable tasks: 41 executed
